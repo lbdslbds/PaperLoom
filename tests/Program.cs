@@ -17,7 +17,13 @@ using (var primary = new InstanceGate(gate))
     await notified.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Check(true, "Second launch during startup notifies first window");
 }
-using (var next = new InstanceGate(gate)) Check(next.IsPrimary, "Restart after exit");
+for (int i = 0; i < 25; i++)
+{
+    using var next = new InstanceGate(gate);
+    if (!next.IsPrimary) throw new Exception($"Restart failed after cycle {i}");
+    next.Listen(() => { });
+}
+Check(true, "Restart immediately after exit for 25 cycles");
 
 string root = Directory.CreateTempSubdirectory("pltest-").FullName;
 try
