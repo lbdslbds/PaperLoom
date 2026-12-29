@@ -105,6 +105,7 @@ public sealed partial class MainPage : Page
         StartButton.IsEnabled = setup || ready > 0;
         StartLabel.Text = setup ? (downloading ? "查看下载进度" : "前往设置") :
             ready > 0 ? $"开始翻译 {ready} 篇" : "开始翻译";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StartButton, StartLabel.Text);
         StartIcon.Glyph = setup ? "\uE713" : "\uE768";
         StartHint.Text = downloading ? "引擎准备完成后即可开始翻译。" :
             !installed ? "首次使用，请先安装 BabelDOC 并配置模型。" :

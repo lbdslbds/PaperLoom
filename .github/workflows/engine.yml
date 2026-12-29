@@ -18,5 +18,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Compile the integration harness with Native AOT
+        run: dotnet publish tests/PaperLoom.Tests.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/check
       - name: Install on demand and translate two synthetic documents against a loopback model
-        run: dotnet run --project tests -c Release -- --engine
+        run: ./artifacts/check/PaperLoom.Tests.exe --engine

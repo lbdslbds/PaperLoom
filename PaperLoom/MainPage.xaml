@@ -17,22 +17,26 @@
         </Style>
     </Page.Resources>
 
-    <Grid Padding="28,12,28,26" RowDefinitions="Auto,Auto,*" RowSpacing="16">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+    <Grid Padding="28,12,28,26" RowDefinitions="Auto,Auto,*" RowSpacing="11">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
             <Button x:Name="BackButton" Click="Back_Click" AutomationProperties.Name="返回翻译队列"
-                    Style="{ThemeResource SubtleButtonStyle}" Visibility="Collapsed">
+                    Style="{ThemeResource SubtleButtonStyle}" Margin="0,0,12,0" Visibility="Collapsed">
                 <FontIcon Glyph="&#xE72B;" FontSize="18" />
             </Button>
             <TextBlock x:Name="Heading" Grid.Column="1" Text="论文翻译" VerticalAlignment="Center"
                        Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock x:Name="Connection" Grid.Column="2" MaxWidth="310" VerticalAlignment="Center"
+            <TextBlock x:Name="Connection" Grid.Column="2" MaxWidth="310" Margin="0,0,12,0" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Style="{StaticResource Note}" TextWrapping="NoWrap" />
-            <Button x:Name="SettingsButton" Grid.Column="3" Click="Settings_Click" AutomationProperties.AutomationId="SettingsButton">
+            <Button x:Name="SettingsButton" Grid.Column="3" Click="Settings_Click" AutomationProperties.AutomationId="SettingsButton" AutomationProperties.Name="设置">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE713;" FontSize="16" />
                     <TextBlock Text="设置" />
                 </StackPanel>
             </Button>
+            <StackPanel x:Name="SettingsActions" Grid.Column="3" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+                <Button x:Name="TestButton" Click="Test_Click" Content="测试连接" ToolTipService.ToolTip="发送一条简短测试请求，可能产生费用" />
+                <Button Click="Save_Click" Style="{ThemeResource AccentButtonStyle}" Content="保存设置" AutomationProperties.AutomationId="SaveSettings" />
+            </StackPanel>
         </Grid>
         <InfoBar Grid.Row="1" x:Name="Notice" IsOpen="False" />
         <Grid Grid.Row="2" x:Name="Home" ColumnDefinitions="*,292" ColumnSpacing="22">
@@ -41,7 +45,7 @@
                     <Grid Padding="20,17" ColumnDefinitions="*,Auto" BorderThickness="0,0,0,1"
                           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                         <TextBlock Text="文档队列" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Click="Add_Click" AutomationProperties.AutomationId="AddFiles">
+                        <Button Grid.Column="1" Click="Add_Click" AutomationProperties.AutomationId="AddFiles" AutomationProperties.Name="添加 PDF">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE710;" FontSize="14" />
                                 <TextBlock Text="添加 PDF" />
@@ -122,7 +126,7 @@
                         <TextBlock Text="翻译选项" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="6">
                             <ComboBox x:Name="SourceBox" Header="源语言" HorizontalAlignment="Stretch" />
-                            <Button Grid.Column="1" Click="Swap_Click" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Bottom"
+                            <Button Grid.Column="1" Click="Swap_Click" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Bottom" AutomationProperties.AutomationId="SwapLanguages"
                                     AutomationProperties.Name="交换语言" ToolTipService.ToolTip="交换语言">
                                 <FontIcon Glyph="&#xE8AB;" FontSize="16" />
                             </Button>
@@ -135,7 +139,7 @@
                         </ComboBox>
                         <StackPanel Spacing="6">
                             <TextBlock Text="保存位置" />
-                            <Button Click="Folder_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <Button Click="Folder_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="OutputFolder" AutomationProperties.Name="选择保存位置">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                                     <FontIcon Glyph="&#xE8B7;" FontSize="16" />
                                     <TextBlock Grid.Column="1" x:Name="FolderText" Text="原文件所在目录" TextTrimming="CharacterEllipsis" />
@@ -166,22 +170,22 @@
         </Grid>
 
         <ScrollViewer Grid.Row="2" x:Name="SettingsView" Visibility="Collapsed" HorizontalContentAlignment="Stretch">
-            <StackPanel MaxWidth="820" Spacing="18" Padding="0,0,12,12">
-                <Border Style="{StaticResource PanelStyle}" Padding="22,18">
+            <StackPanel Spacing="14" Padding="0,0,12,12">
+                <Border Style="{StaticResource PanelStyle}" Padding="22,16">
                     <StackPanel Spacing="12">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
                             <TextBlock VerticalAlignment="Center" Text="翻译引擎" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <Button Grid.Column="1" x:Name="AssetsButton" Content="下载资源" Click="Assets_Click" Visibility="Collapsed" />
-                            <Button Grid.Column="2" x:Name="InstallButton" Content="下载并安装" Click="Install_Click" AutomationProperties.AutomationId="InstallEngine" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" x:Name="EngineState" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Button Grid.Column="2" x:Name="AssetsButton" Content="下载资源" Click="Assets_Click" Visibility="Collapsed" />
+                            <Button Grid.Column="3" x:Name="InstallButton" Content="下载并安装" Click="Install_Click" AutomationProperties.AutomationId="InstallEngine" />
                         </Grid>
-                        <TextBlock x:Name="EngineState" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock Text="按需下载独立的 Python 环境、BabelDOC、版面模型和字体。首次安装需要联网，建议预留 4 GB 空间。" Style="{StaticResource Note}" />
                         <ProgressBar x:Name="InstallProgress" IsIndeterminate="True" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
 
-                <Border Style="{StaticResource PanelStyle}" Padding="22,18">
-                    <StackPanel Spacing="14">
+                <Border Style="{StaticResource PanelStyle}" Padding="22,16">
+                    <StackPanel Spacing="12">
                         <TextBlock Text="AI 模型" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <TextBlock Text="使用 OpenAI 兼容的 Chat Completions 接口。翻译时，论文内容将发送至下方服务。" Style="{StaticResource Note}" />
                         <TextBox x:Name="EndpointBox" Header="接口基础地址" PlaceholderText="https://api.example.com/v1"
@@ -195,8 +199,8 @@
                         <TextBlock Text="支持本机 HTTP 接口。更换服务地址时，请重新填写对应的密钥。" Style="{StaticResource Note}" />
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource PanelStyle}" Padding="22,18">
-                    <StackPanel Spacing="14">
+                <Border Style="{StaticResource PanelStyle}" Padding="22,16">
+                    <StackPanel Spacing="12">
                         <TextBlock Text="并行翻译" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
                             <ComboBox x:Name="ParallelBox" Header="同时翻译的论文数" HorizontalAlignment="Stretch" />
@@ -205,10 +209,6 @@
                         <TextBlock Text="并行任务会分别占用内存和接口额度。任务运行时无法更改并行数。" Style="{StaticResource Note}" />
                     </StackPanel>
                 </Border>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-                    <Button x:Name="TestButton" Click="Test_Click" Content="测试连接" ToolTipService.ToolTip="发送一条简短测试请求，可能产生费用" />
-                    <Button Click="Save_Click" Style="{ThemeResource AccentButtonStyle}" Content="保存设置" AutomationProperties.AutomationId="SaveSettings" />
-                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </Grid>

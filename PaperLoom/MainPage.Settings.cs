@@ -27,7 +27,7 @@ public sealed partial class MainPage
         Heading.Text = "设置";
         Notice.IsOpen = false;
         Home.Visibility = SettingsButton.Visibility = Connection.Visibility = Visibility.Collapsed;
-        SettingsView.Visibility = BackButton.Visibility = Visibility.Visible;
+        SettingsView.Visibility = BackButton.Visibility = SettingsActions.Visibility = Visibility.Visible;
         Refresh();
     }
 
@@ -39,7 +39,7 @@ public sealed partial class MainPage
         KeyBox.Password = "";
         Notice.IsOpen = false;
         Heading.Text = "论文翻译";
-        SettingsView.Visibility = BackButton.Visibility = Visibility.Collapsed;
+        SettingsView.Visibility = BackButton.Visibility = SettingsActions.Visibility = Visibility.Collapsed;
         Home.Visibility = SettingsButton.Visibility = Connection.Visibility = Visibility.Visible;
         Refresh();
     }

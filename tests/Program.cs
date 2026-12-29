@@ -93,6 +93,27 @@ try
         Check(folders.Distinct().Count() == 2 && folders.All(d => Directory.GetFiles(d, "*.pdf").Length == 2),
             "Two simultaneous papers produced four PDFs");
         Check(File.Exists(Path.Combine(root, "called")), "Mock model received authenticated requests");
+        var verify = new ProcessStartInfo(engine.Python)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = root,
+            ArgumentList =
+            {
+                "-I", "-X", "utf8", "-c",
+                """
+                from pathlib import Path
+                import pymupdf
+                for folder in Path.cwd().glob('* - 译文 *'):
+                    for path in folder.glob('*.pdf'):
+                        with pymupdf.open(path) as doc:
+                            text = ''.join(page.get_text() for page in doc)
+                            assert '恒星' in ''.join(text.split()), path.name
+                """
+            }
+        };
+        using var inspection = Process.Start(verify)!;
+        await inspection.WaitForExitAsync(token);
+        Check(inspection.ExitCode == 0, "The mock translation appears in each output PDF");
     }
     finally { if (!server.HasExited) server.Kill(true); }
 }
