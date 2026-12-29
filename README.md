@@ -7,6 +7,8 @@
 
 **[下载 Windows x64 便携版](https://github.com/lbdslbds/PaperLoom/releases/latest/download/PaperLoom-win-x64.zip)** · [版本说明与 SHA-256](https://github.com/lbdslbds/PaperLoom/releases/latest)
 
+![PaperLoom 论文翻译主窗口，左侧为文档队列，右侧可选择语言、输出格式和保存目录](docs/home.png)
+
 ## 首次使用
 
 1. 完整解压 ZIP，保留所有子目录，运行 `PaperLoom.exe`。便携版随附 WinUI 所需的运行文件。无需另装 .NET。
@@ -14,6 +16,13 @@
 3. 在 **AI 模型** 中填写 OpenAI 兼容接口的基础地址、模型名称和 API 密钥。地址示例为 `https://api.example.com/v1`，应用会补上 `/chat/completions`。本机服务可使用 `http://127.0.0.1:端口/v1`。如果本机服务无需认证，可在密钥栏填写占位值。
 4. 可选用 **测试连接** 发送一条简短请求，服务商可能计费。点击 **保存设置**。
 5. 拖入 PDF 或点击 **添加 PDF**，选择翻译语言、输出内容和保存位置，点击 **开始翻译**。完成后可逐篇打开结果目录。
+
+<details>
+<summary>查看引擎安装、模型与并行数设置截图</summary>
+
+![PaperLoom 设置窗口](docs/settings.png)
+
+</details>
 
 ## 并行任务与文件
 

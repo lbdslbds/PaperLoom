@@ -29,9 +29,13 @@ Prefer these over hand-rolled scripts for packaging, signing, and UI verificatio
 
 ## Development workflow
 
-1. From the project directory, run `dotnet build` and fix any build errors.
-2. Launch with `dotnet run`. Keep the app running and use another terminal
-   for UI verification.
+1. Use the Windows portable GitHub Actions workflow to compile and publish
+   PaperLoom. The x64 app uses Native AOT and unpackaged self-contained
+   deployment. The engine integration workflow tests the on-demand install
+   and translates synthetic PDFs in a separate environment.
+2. Download the PaperLoom-win-x64 artifact and verify the ZIP against its
+   SHA-256 file. Extract it to an empty directory and open PaperLoom.exe.
+   Keep Python, uv, BabelDOC, model assets and credentials out of this ZIP.
 3. Run `winapp ui inspect -a <app> --interactive`, replacing `<app>` with
    the app's process name or PID. Use the reported selectors with
    `winapp ui invoke` or `winapp ui set-value` to exercise the changed UI,
