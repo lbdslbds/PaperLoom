@@ -1,0 +1,21 @@
+<Window
+    x:Class="PaperLoom.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:PaperLoom"
+    Title="PaperLoom">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+    <Grid RowDefinitions="Auto,Auto,*">
+        <TitleBar x:Name="AppTitleBar" Title="PaperLoom">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.ico" />
+            </TitleBar.IconSource>
+        </TitleBar>
+        <InfoBar x:Name="RunningNotice" Grid.Row="1" Margin="28,4,28,0"
+                 AutomationProperties.AutomationId="RunningNotice"
+                 Title="应用已在运行" Message="已返回原窗口，可以继续添加论文。" />
+        <local:MainPage Grid.Row="2" x:Name="Workspace" />
+    </Grid>
+</Window>

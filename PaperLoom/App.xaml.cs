@@ -1,0 +1,28 @@
+using Microsoft.UI.Xaml;
+using PaperLoom.Core;
+
+namespace PaperLoom;
+
+public partial class App : Application
+{
+    private readonly InstanceGate _instance = new();
+    internal static MainWindow Window { get; private set; } = null!;
+
+    public App() => InitializeComponent();
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        if (!_instance.IsPrimary)
+        {
+            _instance.Dispose();
+            Exit();
+            return;
+        }
+
+        Window = new MainWindow();
+        var dispatcher = Window.DispatcherQueue;
+        _instance.Listen(() => dispatcher.TryEnqueue(Window.ShowAlreadyRunning));
+        Window.Closed += (_, _) => _instance.Dispose();
+        Window.Activate();
+    }
+}
