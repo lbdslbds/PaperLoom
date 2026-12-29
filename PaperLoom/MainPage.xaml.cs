@@ -198,7 +198,7 @@ public sealed partial class MainPage : Page
     private void Start_Click(object sender, RoutedEventArgs e) =>
         Start(Jobs.Where(j => j.State == JobState.Ready).ToArray());
 
-    private void Start(IEnumerable<PaperJob> jobs)
+    private void Start(PaperJob[] jobs)
     {
         if (!_engine.Installed || !_options.IsConfigured() || _install is not null)
         {

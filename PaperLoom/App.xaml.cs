@@ -19,7 +19,16 @@ public partial class App : Application
             return;
         }
 
-        Window = new MainWindow();
+        try
+        {
+            Window = new MainWindow();
+        }
+        catch (Exception ex)
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "startup.log"), ex.ToString());
+            throw;
+        }
         var dispatcher = Window.DispatcherQueue;
         _instance.Listen(() => dispatcher.TryEnqueue(Window.ShowAlreadyRunning));
         Window.Closed += (_, _) => _instance.Dispose();

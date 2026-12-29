@@ -49,7 +49,7 @@
                         </Button>
                     </Grid>
                     <ListView x:Name="QueueView" Grid.Row="1" Margin="5" SelectionMode="None"
-                              ItemsSource="{x:Bind Jobs}" AutomationProperties.Name="文档队列" Visibility="Collapsed">
+                              ItemsSource="{x:Bind Jobs, Mode=OneTime}" AutomationProperties.Name="文档队列" Visibility="Collapsed">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -61,7 +61,7 @@
                                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Padding="0,10">
                                     <FontIcon Glyph="&#xEA90;" FontSize="23" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" Margin="4,0,4,0">
-                                        <TextBlock Text="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind FilePath}"
+                                        <TextBlock Text="{x:Bind Name, Mode=OneTime}" ToolTipService.ToolTip="{x:Bind FilePath, Mode=OneTime}"
                                                    TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                         <TextBlock Text="{x:Bind Status, Mode=OneWay}" TextWrapping="Wrap"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />

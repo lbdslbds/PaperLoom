@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../artifacts").Path
 $publish = (Resolve-Path "$root/app").Path
-foreach ($name in 'PaperLoom.exe', 'Microsoft.UI.Xaml.dll', 'Assets/AppIcon.ico') {
+foreach ($name in 'PaperLoom.exe', 'Microsoft.UI.Xaml.dll', 'Assets/AppIcon.ico', 'resources.pri') {
     if (-not (Test-Path -LiteralPath (Join-Path $publish $name))) { throw "Missing $name" }
 }
 $files = Get-ChildItem -LiteralPath $publish -Recurse -File
