@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["PaperLoom.Core/**", "tests/**", ".github/workflows/engine.yml"]
+    paths-ignore: ["**.md", "docs/**"]
 permissions:
   contents: read
 

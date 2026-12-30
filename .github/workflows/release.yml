@@ -1,0 +1,49 @@
+name: Publish portable release
+on:
+  workflow_dispatch:
+
+concurrency: publish-portable
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the exact Windows artifact after both checks pass
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^ *<Version>([0-9]+\.[0-9]+\.[0-9]+)<\/Version>.*$/\1/p' PaperLoom/PaperLoom.csproj)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          notes="docs/releases/$tag.md"
+          test -s "$notes"
+          passed_run() {
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" --branch main \
+              --commit "$GITHUB_SHA" --status success --json databaseId,event \
+              --jq 'map(select(.event == "push" or .event == "workflow_dispatch"))[0].databaseId // empty'
+          }
+          build=$(passed_run portable.yml)
+          engine=$(passed_run engine.yml)
+          if [[ -z "$build" || -z "$engine" ]]; then
+            echo "::error::Both Windows portable and Engine integration must pass on $GITHUB_SHA before release"
+            exit 1
+          fi
+          gh run download "$build" --repo "$GITHUB_REPOSITORY" -n PaperLoom-win-x64 -D dist
+          cd dist
+          zip=PaperLoom-win-x64.zip
+          sha256sum "$zip" | diff -u - <(tr -d '\r' < "$zip.sha256")
+          runs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs"
+          cp "../$notes" release.md
+          printf '\n[Windows 构建与测试](%s/%s) · [BabelDOC 集成测试](%s/%s)\n' "$runs" "$build" "$runs" "$engine" >> release.md
+          gh release create "$tag" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" \
+            --title "PaperLoom $tag · Windows x64 便携版" --target "$GITHUB_SHA" --latest --notes-file release.md
