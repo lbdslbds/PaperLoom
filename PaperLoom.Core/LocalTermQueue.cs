@@ -100,7 +100,8 @@ internal sealed class NpuWorker(MiniCpmInstaller installer) : ITermWorker
     public async Task StartAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!MemoryGuard.Read().CanLoadModel()) throw new IOException("可用内存不足，暂时无法加载 MiniCPM5-2B。");
+        var memory = MemoryGuard.Read();
+        if (!memory.CanLoadModel()) throw new IOException(memory.ModelMemoryMessage + "请在内存恢复后重试。");
         using var reader = new StreamReader(typeof(NpuWorker).Assembly.GetManifestResourceStream("PaperLoom.NpuWorker")!);
         var code = await reader.ReadToEndAsync(token).ConfigureAwait(false);
         var info = ChildProcess.Create(installer.Python, installer.Model, ["-I", "-X", "utf8", "-u", "-c", code, "."]);

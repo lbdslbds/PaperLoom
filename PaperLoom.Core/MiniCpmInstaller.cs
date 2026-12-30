@@ -16,7 +16,8 @@ public sealed class MiniCpmInstaller(string root)
     public string Model { get; } = Path.Combine(root, "npu", "models", "MiniCPM5-2B-" + Revision[..8]);
     public string Python => Path.Combine(_runtime, "Scripts", "python.exe");
     private string Ready => Path.Combine(_runtime, Revision + ".ready");
-    public bool Installed => File.Exists(Python) && File.Exists(Ready) && Files.All(f =>
+    public bool Installed => File.Exists(Python) && File.Exists(Ready) && Downloaded;
+    public bool Downloaded => Files.All(f =>
         new FileInfo(Path.Combine(Model, f.Name)) is { Exists: true } file && file.Length == f.Size);
 
     // OpenVINO/MiniCPM5-2B-int4-gq-ov, upstream f609cd6cdc040f08fcc0860ec23897b7b6a9f495.
@@ -39,12 +40,18 @@ public sealed class MiniCpmInstaller(string root)
 
     public async Task InstallAsync(IProgress<string> progress, CancellationToken token)
     {
-        await _engine.PrepareEnvironmentAsync(_runtime, "openvino-genai==" + Runtime, progress, token).ConfigureAwait(false);
+        bool prepared = File.Exists(Python) && File.Exists(Path.Combine(_runtime, ".runtime-ok"));
+        if (!prepared)
+            await _engine.PrepareEnvironmentAsync(_runtime, "openvino-genai==" + Runtime, progress, token).ConfigureAwait(false);
         progress.Report("正在检测 OpenVINO 和 Intel NPU");
         if (await ChildProcess.RunAsync(Python, _runtime, ["-I", "-X", "utf8", "-c",
             "import openvino, openvino_genai, sys; sys.exit(0 if 'NPU' in openvino.Core().available_devices else 1)"],
             token).ConfigureAwait(false) != 0)
+        {
+            File.Delete(Path.Combine(_runtime, ".runtime-ok"));
             throw new IOException("未检测到可用的 Intel NPU，请检查驱动和 OpenVINO 环境。");
+        }
+        await File.WriteAllTextAsync(Path.Combine(_runtime, ".runtime-ok"), Runtime, token).ConfigureAwait(false);
         Directory.CreateDirectory(Model);
         var total = Files.Sum(x => x.Size);
         long done = 0;
@@ -54,6 +61,9 @@ public sealed class MiniCpmInstaller(string root)
                 progress.Report($"魔搭镜像 · {(done + bytes) / 1e6:0} / {total / 1e6:0} MB · {name}"), token).ConfigureAwait(false);
             done += size;
         }
+        var memory = MemoryGuard.Read();
+        if (!memory.CanLoadModel())
+            throw new IOException("模型已下载并校验。" + memory.ModelMemoryMessage + "内存恢复后点击「重新验证」，无需重复下载。");
         progress.Report("正在验证 MiniCPM5-2B 的 NPU 推理，首次编译可能需要几分钟");
         await using var worker = new NpuWorker(this);
         await worker.StartAsync(token).ConfigureAwait(false);

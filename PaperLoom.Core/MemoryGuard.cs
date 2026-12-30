@@ -7,6 +7,8 @@ public readonly record struct MemorySnapshot(ulong Total, ulong Available, ulong
     private const ulong MiB = 1024 * 1024;
     private ulong Reserve => Math.Clamp(Total / 8, 768 * MiB, 4096 * MiB);
     private const ulong Model = 4096 * MiB;
+    public string ModelMemoryMessage =>
+        $"加载模型需要约 {(Reserve + Model) / (1024d * MiB):0.0} GiB 余量。当前物理内存可用 {Available / (1024d * MiB):0.0} GiB，可提交内存剩余 {CommitRemaining / (1024d * MiB):0.0} GiB。";
     public bool CanLoadModel() => Total > 0 && Available >= Reserve + Model && CommitRemaining >= Reserve + Model;
     // Keep room for the desktop and reserve an estimated 768 MiB for each newly loading engine.
     public bool CanStart(int warmingUp, bool reserveModel = false)

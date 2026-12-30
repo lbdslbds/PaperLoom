@@ -24,12 +24,13 @@ public sealed partial class MainPage
     private void RefreshTerms()
     {
         bool ready = _mini.Installed;
-        DownloadNpu.Content = _npuInstalling ? "取消下载" : ready ? "检查并验证" : "下载并验证";
+        DownloadNpu.Content = _npuInstalling ? "取消" : _mini.Downloaded ? "重新验证" : "下载并验证";
         DownloadNpu.IsEnabled = !Translating && (_install is null || _npuInstalling);
         LocalTerms.IsEnabled = !_npuInstalling && (ready || LocalTerms.IsOn);
         NpuProgress.Visibility = _npuInstalling ? Visibility.Visible : Visibility.Collapsed;
         if (!_npuInstalling)
             NpuState.Text = ready ? "已安装   ·   本地提取不占用云端请求额度。更改开关后请保存设置。" :
+                _mini.Downloaded ? "文件已下载   ·   通过本机 NPU 推理验证后即可启用。" :
                 "未安装   ·   模型约 1.58 GB，从魔搭镜像下载。另需安装独立的 OpenVINO 环境，建议预留 4 GB 磁盘空间。";
         EditTerms.IsEnabled = !Busy && SourceBox.SelectedIndex != TargetBox.SelectedIndex;
         if (SettingsView.Visibility != Visibility.Visible || SourceBox.SelectedIndex < 0 || TargetBox.SelectedIndex < 0) return;

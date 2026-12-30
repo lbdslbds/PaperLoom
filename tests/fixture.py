@@ -30,6 +30,8 @@ class Handler(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if "multilingual terminologist" in str(request.get("messages", "")):
             Path("leak.log").touch()
+        if "夜空穹顶" in str(request.get("messages", "")):
+            Path("reuse.log").touch()
         assert request["model"] == "fixture-model"
         with calls:
             first = not Path("calls.log").exists()

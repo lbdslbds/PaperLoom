@@ -94,6 +94,7 @@ try
         var fake = new FixtureWorker();
         var local = realNpu ? new LocalTermQueue(mini) : new LocalTermQueue(() => fake);
         var glossary = new GlossaryStore(root);
+        glossary.Save("en", "zh", [new("night sky", "夜空穹顶")]);
         var translator = new Translator(engine, new ModelRelay(budget, local), glossary);
         int active = 0, peak = 0;
         async Task<string> Translate(string name, CancellationToken ct)
@@ -119,6 +120,7 @@ try
             glossary.Load("en", "zh").Any(t => realNpu ? t.Source.Contains("telescope", StringComparison.OrdinalIgnoreCase) :
                 t is { Source: "telescope", Target: "望远镜" }), "Bilingual CSV and persistent term library populated");
         Check(!File.Exists(Path.Combine(root, "leak.log")), "Cloud never received term extraction instructions");
+        Check(File.Exists(Path.Combine(root, "reuse.log")), "Edited glossary entry reaches the matching translation prompt");
         var stamps = File.ReadAllLines(Path.Combine(root, "calls.log")).Select(long.Parse).ToArray();
         Check(stamps.Length >= 3 && stamps[1] - stamps[0] >= 1_000_000_000L,
             "Authenticated relay retried after the mock provider's 429");
