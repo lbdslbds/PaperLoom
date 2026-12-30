@@ -186,6 +186,7 @@
         <SelectorBar x:Name="SettingTabs" SelectionChanged="Tabs_Changed">
             <SelectorBarItem x:Name="GeneralTab" Text="翻译设置" AutomationProperties.AutomationId="GeneralTab" />
             <SelectorBarItem x:Name="TermsTab" Text="术语提取" AutomationProperties.AutomationId="TermsTab" />
+            <SelectorBarItem x:Name="MemoryTab" Text="内存保护" AutomationProperties.AutomationId="MemoryTab" />
         </SelectorBar>
         <ScrollViewer Grid.Row="1" x:Name="GeneralView" HorizontalContentAlignment="Stretch">
             <StackPanel Spacing="14" Padding="0,0,12,12">
@@ -229,6 +230,84 @@
                                        AutomationProperties.AutomationId="GlobalQps" />
                         </Grid>
                         <TextBlock Text="系统根据请求余量和可用内存逐篇启动任务。内存不足时暂停启动，恢复后继续。遇到服务限流会自动退避重试。" Style="{StaticResource Note}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="1" x:Name="MemoryView" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+            <StackPanel Spacing="14" Padding="0,0,12,12">
+                <Border Style="{StaticResource PanelStyle}" Padding="22,16">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14" ColumnSpacing="14">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="内存预留" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="取消勾选「自动」即可修改。保存后，排队中的论文也会使用新设置。" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Center" Content="恢复默认值" Click="ResetMemory_Click"
+                                    AutomationProperties.AutomationId="ResetMemory" ToolTipService.ToolTip="将三项内存预留恢复为自动，不影响其他设置" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,116,Auto" ColumnSpacing="14" Padding="0,14,0,14"
+                              BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="系统预留" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="自动按物理内存的 12.5% 计算，最低 768 MiB，最高 4096 MiB。" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="SystemAuto" Content="自动" MinWidth="0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="系统预留自动计算" AutomationProperties.AutomationId="SystemAuto" />
+                            <TextBox Grid.Column="2" x:Name="SystemMiB" TextAlignment="Right" InputScope="Number" VerticalAlignment="Center"
+                                     AutomationProperties.Name="系统预留 (MiB)" AutomationProperties.AutomationId="SystemMiB" />
+                            <TextBlock Grid.Column="3" Text="MiB" VerticalAlignment="Center" Style="{StaticResource Note}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,116,Auto" ColumnSpacing="14" Padding="0,14,0,14"
+                              BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="单篇论文预留" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="新论文和最近 10 秒内启动、仍在运行的每篇论文各计一次。" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="PaperAuto" Content="自动" MinWidth="0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="单篇论文预留自动计算" AutomationProperties.AutomationId="PaperAuto" />
+                            <TextBox Grid.Column="2" x:Name="PaperMiB" TextAlignment="Right" InputScope="Number" VerticalAlignment="Center"
+                                     AutomationProperties.Name="单篇论文预留 (MiB)" AutomationProperties.AutomationId="PaperMiB" />
+                            <TextBlock Grid.Column="3" Text="MiB" VerticalAlignment="Center" Style="{StaticResource Note}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,116,Auto" ColumnSpacing="14" Padding="0,14,0,0"
+                              BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="NPU 模型预留" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="首次加载 MiniCPM5-2B 时计入。多篇论文共享已加载的模型。" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="ModelAuto" Content="自动" MinWidth="0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="NPU 模型预留自动计算" AutomationProperties.AutomationId="ModelAuto" />
+                            <TextBox Grid.Column="2" x:Name="ModelMiB" TextAlignment="Right" InputScope="Number" VerticalAlignment="Center"
+                                     AutomationProperties.Name="NPU 模型预留 (MiB)" AutomationProperties.AutomationId="ModelMiB" />
+                            <TextBlock Grid.Column="3" Text="MiB" VerticalAlignment="Center" Style="{StaticResource Note}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource PanelStyle}" Padding="22,16">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+                            <TextBlock Text="启动所需余量" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock Grid.Column="1" x:Name="MemoryAvailable" AutomationProperties.AutomationId="MemoryAvailable"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" Style="{StaticResource Note}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="18">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                                <TextBlock Text="启动论文" Style="{StaticResource Note}" />
+                                <TextBlock x:Name="PaperNeed" AutomationProperties.AutomationId="PaperNeed" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="3">
+                                <TextBlock Text="仅加载 NPU 模型" Style="{StaticResource Note}" />
+                                <TextBlock x:Name="ModelNeed" AutomationProperties.AutomationId="ModelNeed" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="3">
+                                <TextBlock Text="启动论文并加载模型" Style="{StaticResource Note}" />
+                                <TextBlock x:Name="ColdNeed" AutomationProperties.AutomationId="ColdNeed" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="MemoryHint" AutomationProperties.AutomationId="MemoryHint" Style="{StaticResource Note}" />
+                        <TextBlock x:Name="MemoryError" AutomationProperties.AutomationId="MemoryError" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
             </StackPanel>

@@ -9,18 +9,6 @@ public sealed partial class MainPage
 {
     private void TermsShortcut_Click(object sender, RoutedEventArgs e) => OpenSettings(true);
 
-    private void Tabs_Changed(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
-    {
-        if (TermsView is not null) ShowSettingsSection();
-    }
-
-    private void ShowSettingsSection()
-    {
-        bool terms = SettingTabs.SelectedItem == TermsTab;
-        GeneralView.Visibility = TestButton.Visibility = terms ? Visibility.Collapsed : Visibility.Visible;
-        TermsView.Visibility = terms ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     private void RefreshTerms()
     {
         bool ready = _mini.Installed;

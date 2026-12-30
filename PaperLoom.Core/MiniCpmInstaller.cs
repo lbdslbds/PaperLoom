@@ -4,8 +4,9 @@ using System.Security.Cryptography;
 
 namespace PaperLoom.Core;
 
-public sealed class MiniCpmInstaller(string root)
+public sealed class MiniCpmInstaller(string root, MemoryGuard? memoryGuard = null)
 {
+    internal MemoryGuard Memory { get; } = memoryGuard ?? new();
     public const string Runtime = "2026.5.1.0";
     internal const string Revision = "88bb70805ff03fd3e7d35128903b8859ff87682d";
     internal const string Mirror = "https://modelscope.cn/models/OpenVINO/MiniCPM5-2B-int4-gq-ov/resolve/" + Revision + "/";
@@ -61,7 +62,7 @@ public sealed class MiniCpmInstaller(string root)
                 progress.Report($"魔搭镜像 · {(done + bytes) / 1e6:0} / {total / 1e6:0} MB · {name}"), token).ConfigureAwait(false);
             done += size;
         }
-        var memory = MemoryGuard.Read();
+        var memory = Memory.Read();
         if (!memory.CanLoadModel())
             throw new IOException("模型已下载并校验。" + memory.ModelMemoryMessage + "内存恢复后点击「重新验证」，无需重复下载。");
         progress.Report("正在验证 MiniCPM5-2B 的 NPU 推理，首次编译可能需要几分钟");
@@ -97,7 +98,7 @@ public sealed class MiniCpmInstaller(string root)
                     !(url.Host == "modelscope.cn" || url.Host.EndsWith(".modelscope.cn", StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("模型镜像返回了不受支持的地址。");
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                request.Headers.UserAgent.ParseAdd("PaperLoom/0.3.0");
+                request.Headers.UserAgent.ParseAdd("PaperLoom/0.4.0");
                 if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset, null);
                 stall.CancelAfter(TimeSpan.FromMinutes(2));
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stall.Token)

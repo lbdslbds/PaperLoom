@@ -49,6 +49,7 @@ try
     settings.Save(config with { GlobalQps = 25 });
     Check(settings.Load().GlobalQps == 25 && !File.ReadAllText(legacy).Contains("Parallelism"),
         "Global QPS persists without a document limit");
+    await MemoryChecks.RunAsync(root, config, Check);
     await SchedulingChecks.RunAsync(config, Check);
     await LocalTermChecks.RunAsync(root, config, Check);
     Check(Translator.CreateOutputFolder("same.pdf", root) != Translator.CreateOutputFolder("same.pdf", root),

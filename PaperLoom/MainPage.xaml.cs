@@ -23,7 +23,8 @@ public sealed partial class MainPage : Page
     private static readonly string[] Formats = ["both", "dual", "mono"];
     private readonly SettingsStore _store = new(Root);
     private readonly EngineInstaller _engine = new(Root);
-    private readonly MiniCpmInstaller _mini = new(Root);
+    private readonly MemoryGuard _memory = new();
+    private readonly MiniCpmInstaller _mini;
     private readonly GlossaryStore _glossary = new(Root);
     private readonly LocalTermQueue _local;
     private bool _npuInstalling;
@@ -54,8 +55,10 @@ public sealed partial class MainPage : Page
             _options = new();
             Notify("无法读取本机设置，请重新填写模型信息。", InfoBarSeverity.Warning);
         }
+        _memory.Settings = _options.Memory;
+        _mini = new(Root, _memory);
         _budget = new(_options.GlobalQps);
-        _queue = new(_budget);
+        _queue = new(_budget, _memory.Read);
         _local = new LocalTermQueue(_mini);
         _translator = new Translator(_engine, new ModelRelay(_budget, _local), _glossary);
         _meter.Tick += (_, _) => UpdateMeter();
@@ -69,6 +72,7 @@ public sealed partial class MainPage : Page
         if (TargetBox.SelectedIndex < 0) TargetBox.SelectedIndex = 1;
         FormatBox.SelectedIndex = Math.Max(0, Array.IndexOf(Formats, _options.Format));
         RateBox.Maximum = RequestBudget.MaxQps;
+        InitializeMemoryEditor();
         EndpointBox.TextChanged += (_, _) =>
         {
             if (!_loading) KeyBox.Password = "";
@@ -86,6 +90,8 @@ public sealed partial class MainPage : Page
 
     private void UpdateMeter()
     {
+        bool showMemory = SettingsView.Visibility == Visibility.Visible && MemoryView.Visibility == Visibility.Visible;
+        if (showMemory) UpdateMemoryAvailable();
         TermSummary.Text = _local.Pending > 0 ? $"NPU 术语提取   ·   待处理 {_local.Pending}" :
             _options.LocalTerms ? "术语   ·   MiniCPM5-2B" : "术语   ·   跟随正文模型";
         var rate = _budget.Snapshot();
@@ -103,7 +109,7 @@ public sealed partial class MainPage : Page
                 _ when Translating => $"近 5 秒平均 {rate.Average:0.0} QPS · 自动调度中",
                 _ => "所有论文共享额度，内存不足时自动等待。"
             };
-        if (!Translating && _probe is null && rate.Average == 0 && !throttled && rate.Cooldown == TimeSpan.Zero)
+        if (!showMemory && !Translating && _probe is null && rate.Average == 0 && !throttled && rate.Cooldown == TimeSpan.Zero)
             _meter.Stop();
         else if (!_meter.IsEnabled) _meter.Start();
     }

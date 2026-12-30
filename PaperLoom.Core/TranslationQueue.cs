@@ -20,7 +20,7 @@ public sealed class TranslationQueue
         TimeProvider? time = null, TimeSpan? ramp = null)
     {
         _budget = budget;
-        _memory = memory ?? MemoryGuard.Read;
+        _memory = memory ?? new MemoryGuard().Read;
         _time = time ?? TimeProvider.System;
         _ramp = ramp ?? TimeSpan.FromSeconds(3);
     }

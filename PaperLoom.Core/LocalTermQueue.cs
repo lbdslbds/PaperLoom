@@ -100,7 +100,7 @@ internal sealed class NpuWorker(MiniCpmInstaller installer) : ITermWorker
     public async Task StartAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var memory = MemoryGuard.Read();
+        var memory = installer.Memory.Read();
         if (!memory.CanLoadModel()) throw new IOException(memory.ModelMemoryMessage + "请在内存恢复后重试。");
         using var reader = new StreamReader(typeof(NpuWorker).Assembly.GetManifestResourceStream("PaperLoom.NpuWorker")!);
         var code = await reader.ReadToEndAsync(token).ConfigureAwait(false);

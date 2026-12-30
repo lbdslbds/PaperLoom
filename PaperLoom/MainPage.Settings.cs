@@ -15,6 +15,20 @@ public sealed partial class MainPage
 
     private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(_npuInstalling);
 
+    private void Tabs_Changed(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (TermsView is not null && MemoryView is not null) ShowSettingsSection();
+    }
+
+    private void ShowSettingsSection()
+    {
+        var selected = SettingTabs.SelectedItem;
+        GeneralView.Visibility = TestButton.Visibility = selected == GeneralTab ? Visibility.Visible : Visibility.Collapsed;
+        TermsView.Visibility = selected == TermsTab ? Visibility.Visible : Visibility.Collapsed;
+        MemoryView.Visibility = selected == MemoryTab ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == MemoryTab && !_loading) UpdateMeter();
+    }
+
     private void OpenSettings(bool terms = false)
     {
         _loading = true;
@@ -22,6 +36,7 @@ public sealed partial class MainPage
         ModelBox.Text = _options.Model;
         KeyBox.Password = _options.ReadKey();
         RateBox.Value = _options.GlobalQps;
+        LoadMemoryEditor(_options.Memory);
         LocalTerms.IsOn = _options.LocalTerms;
         ShareTerms.IsChecked = _options.ShareGlossary;
         ExportTerms.IsChecked = _options.ExportGlossary;
@@ -52,6 +67,7 @@ public sealed partial class MainPage
     {
         try
         {
+            var memory = ReadMemoryEditor();
             double qps = RateBox.Value;
             if (!double.IsFinite(qps) || qps != Math.Truncate(qps) || qps is < 1 or > RequestBudget.MaxQps)
                 throw new ArgumentException($"每秒最大请求数需为 1 至 {RequestBudget.MaxQps} 之间的整数。");
@@ -63,15 +79,16 @@ public sealed partial class MainPage
                 throw new ArgumentException("请先下载并验证 MiniCPM5-2B。");
             var settings = WithOutputOptions(candidate) with
             {
-                GlobalQps = (int)qps, LocalTerms = LocalTerms.IsOn,
+                GlobalQps = (int)qps, Memory = memory, LocalTerms = LocalTerms.IsOn,
                 ShareGlossary = ShareTerms.IsChecked == true, ExportGlossary = ExportTerms.IsChecked == true
             };
             _store.Save(settings);
+            _memory.Settings = settings.Memory;
             _budget.Limit = settings.GlobalQps;
             _options = settings;
             if (_engine.Installed && _install is null && _options.IsConfigured()) ShowQueue();
             Refresh();
-            Notify("设置已保存。请求上限立即生效，模型和术语设置用于新任务。", InfoBarSeverity.Success);
+            Notify("设置已保存。请求上限和内存保护立即生效，模型和术语设置用于新任务。", InfoBarSeverity.Success);
         }
         catch (ArgumentException ex) { Notify(ex.Message, InfoBarSeverity.Warning); }
         catch (Exception) { Notify("保存失败，请检查本地应用数据目录的写入权限。", InfoBarSeverity.Error); }

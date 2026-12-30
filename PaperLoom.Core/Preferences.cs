@@ -11,6 +11,7 @@ public sealed record Preferences
     public string Model { get; init; } = "";
     public string ProtectedKey { get; init; } = "";
     public int GlobalQps { get; init; } = 4;
+    public MemorySettings Memory { get; init; } = MemorySettings.Automatic;
     public bool LocalTerms { get; init; }
     public bool ShareGlossary { get; init; }
     public bool ExportGlossary { get; init; }
@@ -74,6 +75,8 @@ public sealed class SettingsStore(string root)
         if (p.Endpoint is null || p.Model is null || p.ProtectedKey is null || p.Output is null ||
             p.GlobalQps is < 1 or > RequestBudget.MaxQps)
             throw new InvalidDataException("设置格式错误。");
+        if (p.Memory is null or { SystemMiB: <= 0 } or { PaperMiB: <= 0 } or { ModelMiB: <= 0 })
+            p = p with { Memory = MemorySettings.Automatic };
         return p;
     }
 
