@@ -5,8 +5,7 @@ namespace PaperLoom.Core;
 
 internal static class ChildProcess
 {
-    public static async Task<int> RunAsync(string file, string folder, IEnumerable<string> arguments,
-        CancellationToken token, Action<string>? output = null, byte[]? input = null,
+    internal static ProcessStartInfo Create(string file, string folder, IEnumerable<string> arguments,
         Dictionary<string, string>? environment = null)
     {
         var info = new ProcessStartInfo(file)
@@ -17,6 +16,7 @@ internal static class ChildProcess
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
@@ -29,7 +29,14 @@ internal static class ChildProcess
                 info.Environment.Remove(key);
         if (environment is not null)
             foreach (var (key, value) in environment) info.Environment[key] = value;
+        return info;
+    }
 
+    public static async Task<int> RunAsync(string file, string folder, IEnumerable<string> arguments,
+        CancellationToken token, Action<string>? output = null, byte[]? input = null,
+        Dictionary<string, string>? environment = null)
+    {
+        var info = Create(file, folder, arguments, environment);
         token.ThrowIfCancellationRequested();
         using var child = Process.Start(info) ?? throw new IOException("无法启动子进程。");
         using var registration = token.Register(() =>

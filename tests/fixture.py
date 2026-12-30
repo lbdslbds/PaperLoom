@@ -28,6 +28,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(401)
             return
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if "multilingual terminologist" in str(request.get("messages", "")):
+            Path("leak.log").touch()
         assert request["model"] == "fixture-model"
         with calls:
             first = not Path("calls.log").exists()

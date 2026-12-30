@@ -18,6 +18,18 @@ public sealed class EngineInstaller(string root)
 
     public async Task InstallAsync(IProgress<string> progress, CancellationToken token)
     {
+        await PrepareEnvironmentAsync(_environment, $"babeldoc=={Version}", progress, token).ConfigureAwait(false);
+        progress.Report("正在验证翻译引擎");
+        int check = await ChildProcess.RunAsync(Python, _home,
+            ["-I", "-X", "utf8", "-c", $"from babeldoc import main; assert main.__version__ == '{Version}'"],
+            token).ConfigureAwait(false);
+        if (check != 0) throw new IOException("引擎加载失败，请检查 Windows x64 运行环境和 VC++ 运行库。");
+        await File.WriteAllTextAsync(Ready, Version, token).ConfigureAwait(false);
+    }
+
+    internal async Task PrepareEnvironmentAsync(string folder, string package, IProgress<string> progress, CancellationToken token)
+    {
+        var python = Path.Combine(folder, "Scripts", "python.exe");
         Directory.CreateDirectory(_home);
         string work = Directory.CreateTempSubdirectory("PaperLoom-").FullName;
         try
@@ -38,25 +50,19 @@ public sealed class EngineInstaller(string root)
                 ["UV_HTTP_TIMEOUT"] = "180"
             };
             progress.Report("正在准备独立的 Python 3.14 环境");
-            if (!File.Exists(Python))
+            if (!File.Exists(python))
             {
                 int result = await ChildProcess.RunAsync(uv, work,
-                    ["--no-config", "venv", "--managed-python", "--python", "3.14", "--allow-existing", _environment],
+                    ["--no-config", "venv", "--managed-python", "--python", "3.14", "--allow-existing", folder],
                     token, environment: env).ConfigureAwait(false);
                 if (result != 0) throw new IOException("Python 3.14 下载失败，请检查对 GitHub Releases 的访问后重试。");
             }
 
-            progress.Report($"正在安装 BabelDOC {Version} 和依赖，首次下载需要几分钟");
+            progress.Report($"正在安装 {package} 和依赖，首次下载需要几分钟");
             int pip = await ChildProcess.RunAsync(uv, work,
-                ["--no-config", "pip", "install", "--python", Python, "--default-index", "https://pypi.org/simple",
-                 "--only-binary", ":all:", "--upgrade", $"babeldoc=={Version}"], token, environment: env).ConfigureAwait(false);
-            if (pip != 0) throw new IOException("BabelDOC 安装失败，请检查 PyPI 连接和可用磁盘空间后重试。");
-            progress.Report("正在验证翻译引擎");
-            int check = await ChildProcess.RunAsync(Python, _home,
-                ["-I", "-X", "utf8", "-c", $"from babeldoc import main; assert main.__version__ == '{Version}'"],
-                token).ConfigureAwait(false);
-            if (check != 0) throw new IOException("引擎加载失败，请检查 Windows x64 运行环境和 VC++ 运行库。");
-            await File.WriteAllTextAsync(Ready, Version, token).ConfigureAwait(false);
+                ["--no-config", "pip", "install", "--python", python, "--default-index", "https://pypi.org/simple",
+                 "--only-binary", ":all:", "--upgrade", package], token, environment: env).ConfigureAwait(false);
+            if (pip != 0) throw new IOException($"{package} 安装失败，请检查 PyPI 连接和可用磁盘空间后重试。");
         }
         finally
         {

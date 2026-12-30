@@ -23,6 +23,10 @@ public sealed partial class MainPage : Page
     private static readonly string[] Formats = ["both", "dual", "mono"];
     private readonly SettingsStore _store = new(Root);
     private readonly EngineInstaller _engine = new(Root);
+    private readonly MiniCpmInstaller _mini = new(Root);
+    private readonly GlossaryStore _glossary = new(Root);
+    private readonly LocalTermQueue _local;
+    private bool _npuInstalling;
     private readonly Translator _translator;
     private readonly HashSet<Task> _pending = [];
     private Preferences _options = new();
@@ -52,7 +56,8 @@ public sealed partial class MainPage : Page
         }
         _budget = new(_options.GlobalQps);
         _queue = new(_budget);
-        _translator = new Translator(_engine, new ModelRelay(_budget));
+        _local = new LocalTermQueue(_mini);
+        _translator = new Translator(_engine, new ModelRelay(_budget, _local), _glossary);
         _meter.Tick += (_, _) => UpdateMeter();
         foreach (var (_, label) in Languages)
         {
@@ -81,6 +86,8 @@ public sealed partial class MainPage : Page
 
     private void UpdateMeter()
     {
+        TermSummary.Text = _local.Pending > 0 ? $"NPU 术语提取   ·   待处理 {_local.Pending}" :
+            _options.LocalTerms ? "术语   ·   MiniCPM5-2B" : "术语   ·   跟随正文模型";
         var rate = _budget.Snapshot();
         Usage.Text = $"{rate.LastSecond} / {rate.Limit} QPS";
         UsageBar.Value = Math.Min(100, 100d * rate.LastSecond / rate.Limit);
@@ -116,23 +123,26 @@ public sealed partial class MainPage : Page
         ClearButton.IsEnabled = complete > 0;
         Counts.Text = $"共 {Jobs.Count} 篇   ·   翻译中 {active}   ·   排队 {waiting}   ·   已完成 {complete}";
         UpdateMeter();
-        Connection.Text = downloading ? "正在准备翻译引擎" : !installed ? "尚未安装引擎" :
+        Connection.Text = _npuInstalling ? "正在准备术语模型" : downloading ? "正在准备翻译引擎" : !installed ? "尚未安装引擎" :
             !configured ? "尚未配置模型" : _options.Model;
-        InstallButton.IsEnabled = !Translating;
+        InstallButton.IsEnabled = !Translating && !_npuInstalling;
         AssetsButton.IsEnabled = !Translating && !downloading;
         AssetsButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-        InstallButton.Content = downloading ? "取消下载" : installed ? "检查安装" : "下载并安装";
-        InstallProgress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
-        if (!downloading)
+        InstallButton.Content = downloading && !_npuInstalling ? "取消下载" : installed ? "检查安装" : "下载并安装";
+        InstallProgress.Visibility = downloading && !_npuInstalling ? Visibility.Visible : Visibility.Collapsed;
+        if (!downloading || _npuInstalling)
             EngineState.Text = $"BabelDOC {EngineInstaller.Version}   ·   " + (installed ? "已安装" : "未安装");
+        RefreshTerms();
 
-        bool setup = !installed || !configured || downloading;
+        bool setup = !installed || !configured || downloading || (_options.LocalTerms && !_mini.Installed);
         StartButton.IsEnabled = setup || ready > 0;
         StartLabel.Text = setup ? (downloading ? "查看下载进度" : "前往设置") :
             ready > 0 ? $"开始翻译 {ready} 篇" : "开始翻译";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StartButton, StartLabel.Text);
         StartIcon.Glyph = setup ? "\uE713" : "\uE768";
-        StartHint.Text = downloading ? "引擎准备完成后即可开始翻译。" :
+        StartHint.Text = _npuInstalling ? "正在准备本地术语模型。" :
+            downloading ? "引擎准备完成后即可开始翻译。" :
+            _options.LocalTerms && !_mini.Installed ? "请重新安装或关闭本地术语提取。" :
             !installed ? "首次使用，请先安装 BabelDOC 并配置模型。" :
             !configured ? "请填写模型地址、名称和 API 密钥。" :
             "论文内容将发送至所选模型服务。";
@@ -226,6 +236,11 @@ public sealed partial class MainPage : Page
 
     private void Start(PaperJob[] jobs)
     {
+        if (_npuInstalling || (_options.LocalTerms && !_mini.Installed))
+        {
+            OpenSettings(true);
+            return;
+        }
         if (!_engine.Installed || !_options.IsConfigured() || _install is not null)
         {
             OpenSettings();
@@ -262,7 +277,7 @@ public sealed partial class MainPage : Page
         {
             job.Output = await _queue.RunAsync(async token =>
             {
-                job.Update(JobState.Running, "正在加载引擎");
+                job.Update(JobState.Running, options.LocalTerms && !_local.Loaded ? "正在加载 MiniCPM5-2B" : "正在加载引擎");
                 Refresh();
                 var progress = new Progress<int>(percent =>
                 {
@@ -272,7 +287,7 @@ public sealed partial class MainPage : Page
                     job.Status = $"正在翻译   {job.Percent:0}%";
                 });
                 return await _translator.TranslateAsync(job.FilePath, options, progress, token);
-            }, cancel.Token);
+            }, cancel.Token, () => options.LocalTerms && !_local.Loaded);
             job.Update(JobState.Complete, $"已完成   ·   {options.Source} → {options.Target}");
         }
         catch (OperationCanceledException) { job.Update(JobState.Cancelled, "已取消"); }

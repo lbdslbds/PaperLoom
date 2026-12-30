@@ -12,7 +12,7 @@ using System.Text.Json;
 namespace PaperLoom.Core;
 
 /// <summary>Per-job credentials and destinations behind a shared, loopback-only model endpoint.</summary>
-public sealed class ModelRelay(RequestBudget budget)
+public sealed class ModelRelay(RequestBudget budget, LocalTermQueue? local = null)
 {
     private static readonly HttpClient Client = new(new SocketsHttpHandler
     {
@@ -24,6 +24,9 @@ public sealed class ModelRelay(RequestBudget budget)
 
     private sealed class Route(Preferences settings, CancellationToken cancel)
     {
+        public readonly bool LocalTerms = settings.LocalTerms;
+        public readonly string Target = settings.Target;
+        public volatile bool TermFailure;
         public readonly string Model = settings.Model;
         public readonly string Url = settings.Endpoint + "/chat/completions";
         public readonly string Key = settings.ReadKey();
@@ -35,6 +38,7 @@ public sealed class ModelRelay(RequestBudget budget)
         private readonly ModelRelay _owner;
         public string BaseUrl { get; }
         public string Token { get; }
+        public bool TermFailure => _owner._routes.TryGetValue(Token, out var route) && route.TermFailure;
 
         internal Session(ModelRelay owner, string baseUrl, string token)
         {
@@ -49,6 +53,21 @@ public sealed class ModelRelay(RequestBudget budget)
     public async Task<Session> OpenAsync(Preferences settings, CancellationToken token)
     {
         var route = new Route(settings, token);
+        if (settings.LocalTerms)
+        {
+            if (local is null) throw new IOException("请在设置中安装本地术语模型。");
+            await local.AttachAsync(token).ConfigureAwait(false);
+        }
+        try { return await RegisterAsync(route, token).ConfigureAwait(false); }
+        catch
+        {
+            if (settings.LocalTerms) await local!.DetachAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<Session> RegisterAsync(Route route, CancellationToken token)
+    {
         await _lifecycle.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -85,10 +104,11 @@ public sealed class ModelRelay(RequestBudget budget)
 
     private async ValueTask RemoveAsync(string id)
     {
+        Route? removed = null;
         await _lifecycle.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!_routes.TryRemove(id, out _) || !_routes.IsEmpty || _server is null) return;
+            if (!_routes.TryRemove(id, out removed) || !_routes.IsEmpty || _server is null) return;
             var server = _server;
             _server = null;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -96,14 +116,46 @@ public sealed class ModelRelay(RequestBudget budget)
             catch (OperationCanceledException) { }
             finally { await server.DisposeAsync().ConfigureAwait(false); }
         }
-        finally { _lifecycle.Release(); }
+        finally
+        {
+            _lifecycle.Release();
+            if (removed?.LocalTerms == true) await local!.DetachAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task ServeTermsAsync(JsonElement body, Route route, HttpResponse outgoing, CancellationToken token)
+    {
+        if (!body.TryGetProperty("messages", out var messages) || messages.ValueKind != JsonValueKind.Array ||
+            messages.GetArrayLength() != 1 || messages[0].ValueKind != JsonValueKind.Object ||
+            !messages[0].TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String ||
+            content.GetString() is not { Length: > 0 and <= 131072 } prompt)
+        {
+            outgoing.StatusCode = 400;
+            return;
+        }
+        try
+        {
+            string terms = await local!.ExtractAsync(prompt, route.Target, token).ConfigureAwait(false);
+            // Return a non-streaming Chat Completions envelope to BabelDOC's local-only translator.
+            const string prefix = """{"id":"local","object":"chat.completion","created":0,"model":"paperloom-minicpm5","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":""";
+            outgoing.ContentType = "application/json";
+            await outgoing.WriteAsync(prefix + JsonSerializer.Serialize(terms, AppJson.Default.String) + "}}]}", token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception) when (!token.IsCancellationRequested)
+        {
+            route.TermFailure = true;
+            if (!outgoing.HasStarted) outgoing.StatusCode = 503;
+            else outgoing.HttpContext.Abort();
+        }
     }
 
     private async Task ForwardAsync(HttpContext context)
     {
         var incoming = context.Request;
         var outgoing = context.Response;
-        if (!HttpMethods.IsPost(incoming.Method) || incoming.Path != "/v1/chat/completions" ||
+        bool terms = incoming.Path == "/v1/terms/chat/completions";
+        if (!HttpMethods.IsPost(incoming.Method) || (!terms && incoming.Path != "/v1/chat/completions") ||
             incoming.Host.Host != "127.0.0.1")
         {
             outgoing.StatusCode = 404;
@@ -129,9 +181,15 @@ public sealed class ModelRelay(RequestBudget budget)
             {
                 if (json.RootElement.ValueKind != JsonValueKind.Object ||
                     !json.RootElement.TryGetProperty("model", out var model) ||
-                    model.ValueKind != JsonValueKind.String || model.GetString() != route.Model)
+                    model.ValueKind != JsonValueKind.String || (terms && !route.LocalTerms) ||
+                    model.GetString() != (terms ? "paperloom-minicpm5" : route.Model))
                 {
                     outgoing.StatusCode = 400;
+                    return;
+                }
+                if (terms)
+                {
+                    await ServeTermsAsync(json.RootElement, route, outgoing, token).ConfigureAwait(false);
                     return;
                 }
             }

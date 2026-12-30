@@ -13,15 +13,20 @@ public sealed partial class MainPage
         Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1024 * 1024
     };
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(_npuInstalling);
 
-    private void OpenSettings()
+    private void OpenSettings(bool terms = false)
     {
         _loading = true;
         EndpointBox.Text = _options.Endpoint;
         ModelBox.Text = _options.Model;
         KeyBox.Password = _options.ReadKey();
         RateBox.Value = _options.GlobalQps;
+        LocalTerms.IsOn = _options.LocalTerms;
+        ShareTerms.IsChecked = _options.ShareGlossary;
+        ExportTerms.IsChecked = _options.ExportGlossary;
+        SettingTabs.SelectedItem = terms ? TermsTab : GeneralTab;
+        ShowSettingsSection();
         _loading = false;
         Heading.Text = "设置";
         Notice.IsOpen = false;
@@ -54,13 +59,19 @@ public sealed partial class MainPage
                          KeyBox.Password.Length == 0;
             var candidate = clear ? new Preferences() :
                 _options.WithConnection(EndpointBox.Text, ModelBox.Text, KeyBox.Password);
-            var settings = WithOutputOptions(candidate) with { GlobalQps = (int)qps };
+            if (LocalTerms.IsOn && !_mini.Installed)
+                throw new ArgumentException("请先下载并验证 MiniCPM5-2B。");
+            var settings = WithOutputOptions(candidate) with
+            {
+                GlobalQps = (int)qps, LocalTerms = LocalTerms.IsOn,
+                ShareGlossary = ShareTerms.IsChecked == true, ExportGlossary = ExportTerms.IsChecked == true
+            };
             _store.Save(settings);
             _budget.Limit = settings.GlobalQps;
             _options = settings;
             if (_engine.Installed && _install is null && _options.IsConfigured()) ShowQueue();
             Refresh();
-            Notify("全局请求上限已生效。新的模型设置将用于后续添加的任务。", InfoBarSeverity.Success);
+            Notify("设置已保存。请求上限立即生效，模型和术语设置用于新任务。", InfoBarSeverity.Success);
         }
         catch (ArgumentException ex) { Notify(ex.Message, InfoBarSeverity.Warning); }
         catch (Exception) { Notify("保存失败，请检查本地应用数据目录的写入权限。", InfoBarSeverity.Error); }
@@ -125,6 +136,7 @@ public sealed partial class MainPage
 
     private void Install_Click(object sender, RoutedEventArgs e)
     {
+        if (_npuInstalling) return;
         if (_install is not null) _install.Cancel();
         else if (!Translating) Track(InstallAsync(assetsOnly: false));
     }

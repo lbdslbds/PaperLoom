@@ -50,6 +50,7 @@ try
     Check(settings.Load().GlobalQps == 25 && !File.ReadAllText(legacy).Contains("Parallelism"),
         "Global QPS persists without a document limit");
     await SchedulingChecks.RunAsync(config, Check);
+    await LocalTermChecks.RunAsync(root, config, Check);
     Check(Translator.CreateOutputFolder("same.pdf", root) != Translator.CreateOutputFolder("same.pdf", root),
         "Same-name papers never share output");
     var engine = new EngineInstaller(root);
@@ -59,6 +60,20 @@ try
     using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(12));
     var token = timeout.Token;
     var status = new Progress<string>(Console.WriteLine);
+    var mini = new MiniCpmInstaller(root);
+    bool realNpu = args.Contains("--npu");
+    if (realNpu)
+    {
+        int source = Array.IndexOf(args, "--model-dir");
+        if (source >= 0)
+        {
+            Directory.CreateDirectory(mini.Model);
+            foreach (var item in MiniCpmInstaller.Files)
+                File.Copy(Path.Combine(args[source + 1], item.Name), Path.Combine(mini.Model, item.Name));
+        }
+        await mini.InstallAsync(status, token);
+        Check(mini.Installed, "Real MiniCPM download, hash check and Intel NPU generation");
+    }
     await engine.InstallAsync(status, token);
     Check(engine.Installed, "BabelDOC install and import");
     await engine.PrepareAssetsAsync(status, token);
@@ -73,9 +88,13 @@ try
     {
         string? port = await server.StandardOutput.ReadLineAsync(token);
         var testOptions = config.WithConnection($"http://127.0.0.1:{int.Parse(port!)}/v1", "fixture-model", secret);
+        testOptions = testOptions with { LocalTerms = true, ExportGlossary = true, ShareGlossary = true };
         var budget = new RequestBudget(4);
         var queue = new TranslationQueue(budget);
-        var translator = new Translator(engine, new ModelRelay(budget));
+        var fake = new FixtureWorker();
+        var local = realNpu ? new LocalTermQueue(mini) : new LocalTermQueue(() => fake);
+        var glossary = new GlossaryStore(root);
+        var translator = new Translator(engine, new ModelRelay(budget, local), glossary);
         int active = 0, peak = 0;
         async Task<string> Translate(string name, CancellationToken ct)
         {
@@ -94,6 +113,12 @@ try
         Check(peak == 2, "Real BabelDOC jobs overlapped after adaptive admission");
         Check(folders.Distinct().Count() == 2 && folders.All(d => Directory.GetFiles(d, "*.pdf").Length == 2),
             "Two simultaneous papers produced four PDFs");
+        Check(!local.Loaded && (realNpu || (fake.Starts == 1 && fake.Calls >= 2 && fake.Overlap == 0)),
+            "BabelDOC routed terms for both papers through one local queue");
+        Check(folders.All(d => Directory.GetFiles(d, "*.glossary.csv").Length == 1) &&
+            glossary.Load("en", "zh").Any(t => realNpu ? t.Source.Contains("telescope", StringComparison.OrdinalIgnoreCase) :
+                t is { Source: "telescope", Target: "望远镜" }), "Bilingual CSV and persistent term library populated");
+        Check(!File.Exists(Path.Combine(root, "leak.log")), "Cloud never received term extraction instructions");
         var stamps = File.ReadAllLines(Path.Combine(root, "calls.log")).Select(long.Parse).ToArray();
         Check(stamps.Length >= 3 && stamps[1] - stamps[0] >= 1_000_000_000L,
             "Authenticated relay retried after the mock provider's 429");

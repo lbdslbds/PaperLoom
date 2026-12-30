@@ -25,6 +25,11 @@ jobs:
           version=$(sed -nE 's/^ *<Version>([0-9]+\.[0-9]+\.[0-9]+)<\/Version>.*$/\1/p' PaperLoom/PaperLoom.csproj)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="v$version"
+          # Check the auto-generated source archives as well as the portable download.
+          if git ls-files | grep -Ei '(^|/)(models?|weights|compiled)(/|$)|\.(bin|gguf|onnx(_data)?|safetensors|pt|pth|tflite|ckpt|blob|weights|h5|mlmodel|whl|zip)$|(^|/)(openvino_.*\.xml|tokenizer\.json|chat_template\.jinja)$'; then
+            echo "::error::Model or archive found in tracked files"
+            exit 1
+          fi
           notes="docs/releases/$tag.md"
           test -s "$notes"
           passed_run() {
@@ -42,6 +47,12 @@ jobs:
           cd dist
           zip=PaperLoom-win-x64.zip
           sha256sum "$zip" | diff -u - <(tr -d '\r' < "$zip.sha256")
+          unzip -tq "$zip"
+          unzip -Z1 "$zip" > files.txt
+          if grep -Eiv '\.(exe|dll|winmd|mui|pri|html|png|ico)$' files.txt || grep -Ei 'minicpm|openvino|babeldoc|python|tokenizer|(^|/)(models?|weights|glossaries)/' files.txt; then
+            echo "::error::Unapproved portable payload"
+            exit 1
+          fi
           runs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs"
           cp "../$notes" release.md
           printf '\n[Windows 构建与测试](%s/%s) · [BabelDOC 集成测试](%s/%s)\n' "$runs" "$build" "$runs" "$engine" >> release.md

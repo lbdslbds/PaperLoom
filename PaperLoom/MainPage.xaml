@@ -148,6 +148,14 @@
                             </Button>
                             <HyperlinkButton x:Name="ResetFolder" Content="恢复到原文件所在目录" Padding="0,2" Click="ResetFolder_Click" Visibility="Collapsed" />
                         </StackPanel>
+                        <Button x:Name="TermsShortcut" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Click="TermsShortcut_Click" AutomationProperties.AutomationId="TermsShortcut" AutomationProperties.Name="术语提取设置">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9" Padding="0,3">
+                                <FontIcon Glyph="&#xE82D;" FontSize="16" />
+                                <TextBlock Grid.Column="1" x:Name="TermSummary" TextTrimming="CharacterEllipsis" />
+                                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" />
+                            </Grid>
+                        </Button>
                         <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,16,0,0">
                             <StackPanel Spacing="8">
                                 <Grid ColumnDefinitions="*,Auto">
@@ -174,7 +182,12 @@
             </Grid>
         </Grid>
 
-        <ScrollViewer Grid.Row="2" x:Name="SettingsView" Visibility="Collapsed" HorizontalContentAlignment="Stretch">
+        <Grid Grid.Row="2" x:Name="SettingsView" Visibility="Collapsed" RowDefinitions="Auto,*" RowSpacing="12">
+        <SelectorBar x:Name="SettingTabs" SelectionChanged="Tabs_Changed">
+            <SelectorBarItem x:Name="GeneralTab" Text="翻译设置" AutomationProperties.AutomationId="GeneralTab" />
+            <SelectorBarItem x:Name="TermsTab" Text="术语提取" AutomationProperties.AutomationId="TermsTab" />
+        </SelectorBar>
+        <ScrollViewer Grid.Row="1" x:Name="GeneralView" HorizontalContentAlignment="Stretch">
             <StackPanel Spacing="14" Padding="0,0,12,12">
                 <Border Style="{StaticResource PanelStyle}" Padding="22,16">
                     <StackPanel Spacing="12">
@@ -220,5 +233,48 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+        <ScrollViewer Grid.Row="1" x:Name="TermsView" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+            <StackPanel Spacing="14" Padding="0,0,12,12">
+                <Border Style="{StaticResource PanelStyle}" Padding="22,18">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Border Width="44" Height="44" CornerRadius="10" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                <FontIcon Glyph="&#xE950;" FontSize="22" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="3">
+                                <TextBlock Text="MiniCPM5-2B" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Intel NPU   ·   OpenVINO   ·   INT4" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" x:Name="DownloadNpu" Click="DownloadNpu_Click" VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="DownloadNpu" Style="{ThemeResource AccentButtonStyle}" />
+                        </Grid>
+                        <TextBlock x:Name="NpuState" AutomationProperties.AutomationId="NpuState" TextWrapping="Wrap" Style="{StaticResource Note}" />
+                        <ProgressBar x:Name="NpuProgress" IsIndeterminate="True" Visibility="Collapsed" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24" BorderThickness="0,1,0,0"
+                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,14,0,0">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="使用本地 NPU 提取术语" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="多篇论文共享一个模型，提取请求单独排队。正文和匹配的术语仍会发送至所配置的翻译服务。" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="LocalTerms" Grid.Column="1" VerticalAlignment="Center" OffContent="关闭" OnContent="开启"
+                                          AutomationProperties.Name="使用本地 NPU 提取术语" AutomationProperties.AutomationId="LocalTerms" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource PanelStyle}" Padding="22,18">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock VerticalAlignment="Center" Text="术语表" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <Button Grid.Column="1" x:Name="EditTerms" Click="EditTerms_Click" AutomationProperties.AutomationId="EditTerms" Content="编辑术语表" />
+                        </Grid>
+                        <TextBlock x:Name="TermDetails" Style="{StaticResource Note}" />
+                        <CheckBox x:Name="ShareTerms" Content="保存并复用同一语言方向的术语" AutomationProperties.AutomationId="ShareTerms" />
+                        <CheckBox x:Name="ExportTerms" Content="在每篇论文的译文目录中保存 CSV 术语表" AutomationProperties.AutomationId="ExportTerms" />
+                        <TextBlock Text="已有译名优先。翻译完成后，新术语会加入本地词表，供后续论文使用。关闭本地提取时由正文模型提取术语。" Style="{StaticResource Note}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        </Grid>
     </Grid>
 </Page>

@@ -25,7 +25,7 @@ public sealed class TranslationQueue
         _ramp = ramp ?? TimeSpan.FromSeconds(3);
     }
 
-    private QueuePause Evaluate(long now)
+    private QueuePause Evaluate(long now, bool reserveModel)
     {
         var rate = _budget.Snapshot();
         if (rate.Cooldown > TimeSpan.Zero) return QueuePause.Backoff;
@@ -33,10 +33,10 @@ public sealed class TranslationQueue
         if (_active.Count > 0 && _time.GetElapsedTime(_lastStart, now) < _ramp)
             return QueuePause.Starting;
         int starting = _active.Values.Count(t => _time.GetElapsedTime(t, now) < TimeSpan.FromSeconds(10));
-        return _memory().CanStart(starting) ? QueuePause.None : QueuePause.Memory;
+        return _memory().CanStart(starting, reserveModel) ? QueuePause.None : QueuePause.Memory;
     }
 
-    private async Task<long> AdmitAsync(CancellationToken token)
+    private async Task<long> AdmitAsync(CancellationToken token, Func<bool>? reserveModel)
     {
         await _admission.WaitAsync(token).ConfigureAwait(false);
         try
@@ -47,7 +47,7 @@ public sealed class TranslationQueue
                 lock (_active)
                 {
                     long now = _time.GetTimestamp();
-                    _pause = Evaluate(now);
+                    _pause = Evaluate(now, reserveModel?.Invoke() == true);
                     if (_pause == QueuePause.None)
                     {
                         _lastStart = now;
@@ -65,10 +65,11 @@ public sealed class TranslationQueue
         }
     }
 
-    public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> translate, CancellationToken token)
+    public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> translate, CancellationToken token,
+        Func<bool>? reserveModel = null)
     {
         // Retain the caller's synchronization context for UI progress callbacks.
-        var id = await AdmitAsync(token);
+        var id = await AdmitAsync(token, reserveModel);
         try
         {
             token.ThrowIfCancellationRequested();

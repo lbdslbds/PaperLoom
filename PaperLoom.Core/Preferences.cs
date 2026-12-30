@@ -11,6 +11,9 @@ public sealed record Preferences
     public string Model { get; init; } = "";
     public string ProtectedKey { get; init; } = "";
     public int GlobalQps { get; init; } = 4;
+    public bool LocalTerms { get; init; }
+    public bool ShareGlossary { get; init; }
+    public bool ExportGlossary { get; init; }
     public string Output { get; init; } = "";
     public string Source { get; init; } = "en";
     public string Target { get; init; } = "zh";
@@ -85,4 +88,7 @@ public sealed class SettingsStore(string root)
 
 [JsonSerializable(typeof(Preferences))]
 [JsonSerializable(typeof(EngineRequest))]
+[JsonSerializable(typeof(TermPrompt))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(TermPair[]))]
 internal partial class AppJson : JsonSerializerContext;

@@ -15,9 +15,11 @@ foreach ($scale in 100, 125, 150, 200, 250, 300, 400) {
     }
 }
 $files = Get-ChildItem -LiteralPath $publish -Recurse -File
+$allowed = '.exe', '.dll', '.winmd', '.mui', '.pri', '.html', '.png', '.ico', '.pdb', '.ipdb', '.iobj'
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($publish, $file.FullName)
-    if ($relative -match '(?i)babeldoc|python|site-packages|\.venv|\.whl$|\.onnx$|\.py[cd]?$|(?:^|\\)(?:settings\.json|uv[xw]?\.exe|coreclr\.dll|clrjit\.dll|PaperLoom\.dll)$') {
+    if ($file.Extension -notin $allowed -or
+        $relative -match '(?i)babeldoc|python|site-packages|\.venv|openvino|minicpm|tokenizer|(?:^|\\)(?:models?|glossaries)(?:\\|$)|(?:^|\\)(?:uv[xw]?\.exe|coreclr\.dll|clrjit\.dll|PaperLoom\.dll)$') {
         throw "Unexpected file in Native AOT payload: $relative"
     }
 }

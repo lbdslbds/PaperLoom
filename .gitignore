@@ -16,3 +16,16 @@ __pycache__/
 .venv/
 .env*
 settings.json
+*.onnx
+*.bin
+*.safetensors
+*.gguf
+*.part
+*.pt
+*.pth
+*.ckpt
+*.tflite
+*.weights
+*.blob
+*.onnx_data
+**/models/
