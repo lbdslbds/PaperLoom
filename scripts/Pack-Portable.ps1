@@ -4,6 +4,16 @@ $publish = (Resolve-Path "$root/app").Path
 foreach ($name in 'PaperLoom.exe', 'Microsoft.UI.Xaml.dll', 'Assets/AppIcon.ico', 'PaperLoom.pri') {
     if (-not (Test-Path -LiteralPath (Join-Path $publish $name))) { throw "Missing $name" }
 }
+foreach ($scale in 100, 125, 150, 200, 250, 300, 400) {
+    $icon = Join-Path $publish "Assets/TitleBar.scale-$scale.png"
+    $bytes = [IO.File]::ReadAllBytes($icon)
+    $size = 16 * $scale / 100
+    if ([BitConverter]::ToString($bytes, 0, 8) -ne '89-50-4E-47-0D-0A-1A-0A' -or
+        [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($bytes, 16)) -ne $size -or
+        [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($bytes, 20)) -ne $size) {
+        throw "Expected a ${size}x${size} PNG at $icon"
+    }
+}
 $files = Get-ChildItem -LiteralPath $publish -Recurse -File
 foreach ($file in $files) {
     $relative = [IO.Path]::GetRelativePath($publish, $file.FullName)

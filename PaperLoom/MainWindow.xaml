@@ -10,7 +10,8 @@
     <Grid RowDefinitions="Auto,Auto,*">
         <TitleBar x:Name="AppTitleBar" Title="PaperLoom">
             <TitleBar.IconSource>
-                <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.ico" />
+                <!-- Match the 16-DIP slot to the display scale with the original PNG frames. -->
+                <ImageIconSource ImageSource="ms-appx:///Assets/TitleBar.png" />
             </TitleBar.IconSource>
         </TitleBar>
         <InfoBar x:Name="RunningNotice" Grid.Row="1" Margin="28,4,28,0"
