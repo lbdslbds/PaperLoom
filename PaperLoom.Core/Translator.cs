@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace PaperLoom.Core;
 
 internal sealed record EngineRequest(string File, string Directory, string Endpoint, string Model,
-    string Key, string Source, string Target, string Format, int Qps);
+    string Token, string Source, string Target, string Format);
 
-public sealed class Translator(EngineInstaller engine)
+public sealed class Translator(EngineInstaller engine, ModelRelay relay)
 {
     // Thin client of the separately installed public Python API. No document or secret in argv.
     private const string Driver = """
@@ -27,15 +27,17 @@ public sealed class Translator(EngineInstaller engine)
 
         async def translate(r):
             high_level.init()
-            set_translate_rate_limiter(r['Qps'])
+            # The local relay enforces the live global limit. Keep worker pools small even at high QPS.
+            set_translate_rate_limiter(1000)
             api = OpenAITranslator(lang_in=r['Source'], lang_out=r['Target'], model=r['Model'],
-                                   base_url=r['Endpoint'], api_key=r['Key'], send_temperature=False)
+                                   base_url=r['Endpoint'], api_key=r['Token'], send_temperature=False)
             layout = DocLayoutModel.load_onnx()
             config = TranslationConfig(
                 translator=api, term_extraction_translator=api, input_file=r['File'],
                 lang_in=r['Source'], lang_out=r['Target'], output_dir=r['Directory'],
                 doc_layout_model=layout, no_mono=r['Format']=='dual', no_dual=r['Format']=='mono',
-                qps=r['Qps'], report_interval=0.3, save_auto_extracted_glossary=False)
+                pool_max_workers=3, term_pool_max_workers=1, report_interval=0.3,
+                save_auto_extracted_glossary=False)
             if hasattr(layout, 'init_font_mapper'):
                 layout.init_font_mapper(config)
             async for event in high_level.async_translate(config):
@@ -71,9 +73,10 @@ public sealed class Translator(EngineInstaller engine)
         if (!options.IsConfigured()) throw new InvalidOperationException("请先填写模型设置。");
         if (options.Source == options.Target) throw new ArgumentException("源语言和目标语言相同。");
         token.ThrowIfCancellationRequested();
+        await using var session = await relay.OpenAsync(options, token).ConfigureAwait(false);
         var folder = CreateOutputFolder(file, options.Output);
-        var request = new EngineRequest(file, folder, options.Endpoint, options.Model, options.ReadKey(),
-            options.Source, options.Target, options.Format, options.Qps);
+        var request = new EngineRequest(file, folder, session.BaseUrl, options.Model, session.Token,
+            options.Source, options.Target, options.Format);
         var payload = JsonSerializer.SerializeToUtf8Bytes(request, AppJson.Default.EngineRequest);
         bool done = false;
         string? error = null;
@@ -87,12 +90,15 @@ public sealed class Translator(EngineInstaller engine)
                         double.TryParse(line.AsSpan(11), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
                         progress.Report(Math.Clamp((int)value, 0, 99));
                     if (line.StartsWith("PL:ERROR:", StringComparison.Ordinal)) error = line[9..];
-                }, payload).ConfigureAwait(false);
+                }, payload, new()
+                {
+                    ["NO_PROXY"] = "127.0.0.1,localhost," + Environment.GetEnvironmentVariable("NO_PROXY")
+                }).ConfigureAwait(false);
             if (result != 0 || !done) throw new InvalidOperationException(error switch
             {
                 "401" or "403" => "接口认证失败，请检查密钥和模型权限。",
                 "404" => "找不到接口或模型，请检查基础地址和模型名。",
-                "429" => "模型请求受限，请降低并行数或请求频率。",
+                "429" => "服务端持续限流，请降低全局每秒请求上限后重试。",
                 "connection" or "timeout" => "模型连接失败或超时，请检查网络。",
                 "scanned" => "此文档可能是扫描件，请先进行文字识别。",
                 "encrypted" => "文件已加密，请先解密。",

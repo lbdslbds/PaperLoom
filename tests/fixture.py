@@ -2,7 +2,11 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from threading import Lock
+from time import monotonic_ns
 import pymupdf
+
+calls = Lock()
 
 for index in (1, 2):
     doc = pymupdf.open()
@@ -25,7 +29,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert request["model"] == "fixture-model"
-        Path("called").touch()
+        with calls:
+            first = not Path("calls.log").exists()
+            with open("calls.log", "a", encoding="ascii") as log:
+                print(monotonic_ns(), file=log)
+        if first:
+            self.send_response(429)
+            self.send_header("Retry-After", "1")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         content = "我们观测了夜空中恒星的位置，记录了结果并讨论测量误差。"
         message = request["messages"][-1]["content"]
         if "json" in message.lower():

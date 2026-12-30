@@ -43,31 +43,13 @@ try
     }
     Check(true, "Endpoint validation");
 
-    var queue = new TranslationQueue(2);
-    var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-    int started = 0;
-    async Task<int> Block(CancellationToken token)
-    {
-        Interlocked.Increment(ref started);
-        await release.Task.WaitAsync(token);
-        return 1;
-    }
-    using var cancel = new CancellationTokenSource();
-    using var cancelWaiting = new CancellationTokenSource();
-    var one = queue.RunAsync(Block, cancel.Token);
-    var two = queue.RunAsync(Block, default);
-    var three = queue.RunAsync(Block, cancelWaiting.Token);
-    var four = queue.RunAsync(Block, default);
-    Check(started == 2 && !two.IsCompleted, "Two active papers, two waiting");
-    cancelWaiting.Cancel();
-    try { await three; throw new Exception(); } catch (OperationCanceledException) { }
-    cancel.Cancel();
-    try { await one; throw new Exception(); } catch (OperationCanceledException) { }
-    release.SetResult();
-    await Task.WhenAll(two, four).WaitAsync(TimeSpan.FromSeconds(5));
-    Check(started == 3 && two.IsCompletedSuccessfully, "Cancel active and waiting jobs independently");
-    try { await queue.RunAsync<int>(_ => throw new IOException(), default); } catch (IOException) { }
-    Check(await queue.RunAsync(_ => Task.FromResult(1), default) == 1, "Failed paper releases its slot");
+    var legacy = Path.Combine(root, "settings.json");
+    File.WriteAllText(legacy, """{"Qps":3,"Parallelism":4}""");
+    Check(settings.Load().GlobalQps == 12, "Upgrade v0.1 per-paper settings to the aggregate limit");
+    settings.Save(config with { GlobalQps = 25 });
+    Check(settings.Load().GlobalQps == 25 && !File.ReadAllText(legacy).Contains("Parallelism"),
+        "Global QPS persists without a document limit");
+    await SchedulingChecks.RunAsync(config, Check);
     Check(Translator.CreateOutputFolder("same.pdf", root) != Translator.CreateOutputFolder("same.pdf", root),
         "Same-name papers never share output");
     var engine = new EngineInstaller(root);
@@ -91,14 +73,32 @@ try
     {
         string? port = await server.StandardOutput.ReadLineAsync(token);
         var testOptions = config.WithConnection($"http://127.0.0.1:{int.Parse(port!)}/v1", "fixture-model", secret);
-        var translator = new Translator(engine);
+        var budget = new RequestBudget(4);
+        var queue = new TranslationQueue(budget);
+        var translator = new Translator(engine, new ModelRelay(budget));
+        int active = 0, peak = 0;
+        async Task<string> Translate(string name, CancellationToken ct)
+        {
+            int count = Interlocked.Increment(ref active);
+            Interlocked.Exchange(ref peak, Math.Max(peak, count));
+            try
+            {
+                return await translator.TranslateAsync(Path.Combine(root, name), testOptions,
+                    new Progress<int>(n => Console.WriteLine($"{name} {n}%")), ct);
+            }
+            finally { Interlocked.Decrement(ref active); }
+        }
         var tasks = new[] { "论文 1.pdf", "论文 2.pdf" }.Select(name =>
-            queue.RunAsync(t => translator.TranslateAsync(Path.Combine(root, name), testOptions,
-                new Progress<int>(n => Console.WriteLine($"{name} {n}%")), t), token)).ToArray();
+            queue.RunAsync(t => Translate(name, t), token)).ToArray();
         string[] folders = await Task.WhenAll(tasks);
+        Check(peak == 2, "Real BabelDOC jobs overlapped after adaptive admission");
         Check(folders.Distinct().Count() == 2 && folders.All(d => Directory.GetFiles(d, "*.pdf").Length == 2),
             "Two simultaneous papers produced four PDFs");
-        Check(File.Exists(Path.Combine(root, "called")), "Mock model received authenticated requests");
+        var stamps = File.ReadAllLines(Path.Combine(root, "calls.log")).Select(long.Parse).ToArray();
+        Check(stamps.Length >= 3 && stamps[1] - stamps[0] >= 1_000_000_000L,
+            "Authenticated relay retried after the mock provider's 429");
+        Check(Enumerable.Range(2, stamps.Length - 2).All(i => stamps[i] - stamps[i - 2] >= 970_000_000L),
+            "Both papers together respected the reduced 2 QPS limit at the model endpoint");
         var verify = new ProcessStartInfo(engine.Python)
         {
             UseShellExecute = false,

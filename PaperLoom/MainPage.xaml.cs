@@ -26,7 +26,9 @@ public sealed partial class MainPage : Page
     private readonly Translator _translator;
     private readonly HashSet<Task> _pending = [];
     private Preferences _options = new();
-    private TranslationQueue _queue;
+    private readonly RequestBudget _budget;
+    private readonly TranslationQueue _queue;
+    private readonly DispatcherTimer _meter = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private CancellationTokenSource? _install;
     private CancellationTokenSource? _probe;
     private bool _loading;
@@ -38,7 +40,6 @@ public sealed partial class MainPage : Page
     public MainPage()
     {
         InitializeComponent();
-        _translator = new Translator(_engine);
         try
         {
             _options = _store.Load();
@@ -49,7 +50,10 @@ public sealed partial class MainPage : Page
             _options = new();
             Notify("无法读取本机设置，请重新填写模型信息。", InfoBarSeverity.Warning);
         }
-        _queue = new(_options.Parallelism);
+        _budget = new(_options.GlobalQps);
+        _queue = new(_budget);
+        _translator = new Translator(_engine, new ModelRelay(_budget));
+        _meter.Tick += (_, _) => UpdateMeter();
         foreach (var (_, label) in Languages)
         {
             SourceBox.Items.Add(label);
@@ -59,8 +63,7 @@ public sealed partial class MainPage : Page
         TargetBox.SelectedIndex = Array.FindIndex(Languages, l => l.Code == _options.Target);
         if (TargetBox.SelectedIndex < 0) TargetBox.SelectedIndex = 1;
         FormatBox.SelectedIndex = Math.Max(0, Array.IndexOf(Formats, _options.Format));
-        for (int i = 1; i <= 4; i++) ParallelBox.Items.Add($"{i} 篇");
-        for (int i = 1; i <= 10; i++) RateBox.Items.Add($"{i} 次 / 秒");
+        RateBox.Maximum = RequestBudget.MaxQps;
         EndpointBox.TextChanged += (_, _) =>
         {
             if (!_loading) KeyBox.Password = "";
@@ -76,11 +79,34 @@ public sealed partial class MainPage : Page
         Notice.IsOpen = true;
     }
 
+    private void UpdateMeter()
+    {
+        var rate = _budget.Snapshot();
+        Usage.Text = $"{rate.LastSecond} / {rate.Limit} QPS";
+        UsageBar.Value = Math.Min(100, 100d * rate.LastSecond / rate.Limit);
+        bool throttled = rate.EffectiveLimit < rate.Limit;
+        QueueStatus.Text = rate.Cooldown > TimeSpan.Zero
+            ? $"服务限流，{Math.Ceiling(rate.Cooldown.TotalSeconds):0} 秒后重试"
+            : _queue.Pause switch
+            {
+                QueuePause.Memory => "可用内存不足，暂停启动新论文。内存恢复后将自动继续。",
+                _ when throttled => $"服务限流，暂时降至 {rate.EffectiveLimit} QPS",
+                QueuePause.Capacity => "请求额度已用满，其余论文正在排队。",
+                QueuePause.Starting => "正在评估请求余量，准备下一篇。",
+                _ when Translating => $"近 5 秒平均 {rate.Average:0.0} QPS · 自动调度中",
+                _ => "所有论文共享额度，内存不足时自动等待。"
+            };
+        if (!Translating && _probe is null && rate.Average == 0 && !throttled && rate.Cooldown == TimeSpan.Zero)
+            _meter.Stop();
+        else if (!_meter.IsEnabled) _meter.Start();
+    }
+
     private void Refresh()
     {
         int ready = Jobs.Count(j => j.State == JobState.Ready);
         int complete = Jobs.Count(j => j.State == JobState.Complete);
         int active = Jobs.Count(j => j.State == JobState.Running);
+        int waiting = Jobs.Count(j => j.State == JobState.Queued);
         bool installed = _engine.Installed;
         bool configured = _options.IsConfigured();
         bool downloading = _install is not null;
@@ -88,11 +114,10 @@ public sealed partial class MainPage : Page
         EmptyView.Visibility = haveJobs ? Visibility.Collapsed : Visibility.Visible;
         QueueView.Visibility = haveJobs ? Visibility.Visible : Visibility.Collapsed;
         ClearButton.IsEnabled = complete > 0;
-        Counts.Text = $"共 {Jobs.Count} 篇    ·    翻译中 {active}    ·    已完成 {complete}";
-        LimitSummary.Text = $"同时翻译 {_options.Parallelism} 篇   ·   每篇 {_options.Qps} 次 / 秒";
+        Counts.Text = $"共 {Jobs.Count} 篇   ·   翻译中 {active}   ·   排队 {waiting}   ·   已完成 {complete}";
+        UpdateMeter();
         Connection.Text = downloading ? "正在准备翻译引擎" : !installed ? "尚未安装引擎" :
             !configured ? "尚未配置模型" : _options.Model;
-        ParallelBox.IsEnabled = !Translating;
         InstallButton.IsEnabled = !Translating;
         AssetsButton.IsEnabled = !Translating && !downloading;
         AssetsButton.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
@@ -232,7 +257,7 @@ public sealed partial class MainPage : Page
         using var cancel = new CancellationTokenSource();
         job.Cancellation = cancel;
         job.Percent = 0;
-        job.Update(JobState.Queued, "等待空闲位置");
+        job.Update(JobState.Queued, "排队中");
         try
         {
             job.Output = await _queue.RunAsync(async token =>

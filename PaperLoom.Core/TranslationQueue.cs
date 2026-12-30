@@ -1,18 +1,79 @@
 namespace PaperLoom.Core;
 
-/// <summary>All papers share one limit, including papers added after a batch starts.</summary>
-public sealed class TranslationQueue(int parallelism)
+public enum QueuePause { None, Starting, Capacity, Memory, Backoff }
+
+/// <summary>Admit one paper at a time, then release the gate for the next candidate.</summary>
+public sealed class TranslationQueue
 {
-    private readonly SemaphoreSlim _slots = new(parallelism, parallelism);
+    private readonly RequestBudget _budget;
+    private readonly Func<MemorySnapshot> _memory;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _ramp;
+    private readonly SemaphoreSlim _admission = new(1, 1);
+    private readonly Dictionary<long, long> _active = [];
+    private long _sequence;
+    private long _lastStart;
+    private volatile QueuePause _pause;
+    public QueuePause Pause => _pause;
+
+    public TranslationQueue(RequestBudget budget, Func<MemorySnapshot>? memory = null,
+        TimeProvider? time = null, TimeSpan? ramp = null)
+    {
+        _budget = budget;
+        _memory = memory ?? MemoryGuard.Read;
+        _time = time ?? TimeProvider.System;
+        _ramp = ramp ?? TimeSpan.FromSeconds(3);
+    }
+
+    private QueuePause Evaluate(long now)
+    {
+        var rate = _budget.Snapshot();
+        if (rate.Cooldown > TimeSpan.Zero) return QueuePause.Backoff;
+        if (!rate.HasCapacity) return QueuePause.Capacity;
+        if (_active.Count > 0 && _time.GetElapsedTime(_lastStart, now) < _ramp)
+            return QueuePause.Starting;
+        int starting = _active.Values.Count(t => _time.GetElapsedTime(t, now) < TimeSpan.FromSeconds(10));
+        return _memory().CanStart(starting) ? QueuePause.None : QueuePause.Memory;
+    }
+
+    private async Task<long> AdmitAsync(CancellationToken token)
+    {
+        await _admission.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                lock (_active)
+                {
+                    long now = _time.GetTimestamp();
+                    _pause = Evaluate(now);
+                    if (_pause == QueuePause.None)
+                    {
+                        _lastStart = now;
+                        _active.Add(++_sequence, now);
+                        return _sequence;
+                    }
+                }
+                await Task.Delay(TimeSpan.FromMilliseconds(250), _time, token).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _pause = QueuePause.None;
+            _admission.Release();
+        }
+    }
 
     public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> translate, CancellationToken token)
     {
-        await _slots.WaitAsync(token);
+        // Retain the caller's synchronization context for UI progress callbacks.
+        var id = await AdmitAsync(token);
         try
         {
             token.ThrowIfCancellationRequested();
             return await translate(token);
         }
-        finally { _slots.Release(); }
+        finally { lock (_active) _active.Remove(id); }
     }
 }

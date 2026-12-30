@@ -150,8 +150,13 @@
                         </StackPanel>
                         <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,16,0,0">
                             <StackPanel Spacing="8">
-                                <TextBlock x:Name="LimitSummary" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="每篇论文保存在独立的子文件夹中，原文件保持不变。" Style="{StaticResource Note}" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="全局请求速率" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Grid.Column="1" x:Name="Usage" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                </Grid>
+                                <ProgressBar x:Name="UsageBar" Minimum="0" Maximum="100" AutomationProperties.Name="全局请求额度使用率" />
+                                <TextBlock x:Name="QueueStatus" Style="{StaticResource Note}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -201,12 +206,16 @@
                 </Border>
                 <Border Style="{StaticResource PanelStyle}" Padding="22,16">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="并行翻译" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
-                            <ComboBox x:Name="ParallelBox" Header="同时翻译的论文数" HorizontalAlignment="Stretch" />
-                            <ComboBox x:Name="RateBox" Grid.Column="1" Header="每篇每秒请求上限" HorizontalAlignment="Stretch" />
+                        <Grid ColumnDefinitions="*,210" ColumnSpacing="24">
+                            <StackPanel Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="自动调度" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="所有论文共享请求额度。保存后立即生效，包括运行中的任务。" Style="{StaticResource Note}" />
+                            </StackPanel>
+                            <NumberBox x:Name="RateBox" Grid.Column="1" Header="全局每秒最大请求数 (QPS)"
+                                       Minimum="1" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Inline"
+                                       AutomationProperties.AutomationId="GlobalQps" />
                         </Grid>
-                        <TextBlock Text="并行任务会分别占用内存和接口额度。任务运行时无法更改并行数。" Style="{StaticResource Note}" />
+                        <TextBlock Text="系统根据请求余量和可用内存逐篇启动任务。内存不足时暂停启动，恢复后继续。遇到服务限流会自动退避重试。" Style="{StaticResource Note}" />
                     </StackPanel>
                 </Border>
             </StackPanel>

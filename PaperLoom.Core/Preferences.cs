@@ -10,8 +10,7 @@ public sealed record Preferences
     public string Endpoint { get; init; } = "";
     public string Model { get; init; } = "";
     public string ProtectedKey { get; init; } = "";
-    public int Parallelism { get; init; } = 2;
-    public int Qps { get; init; } = 2;
+    public int GlobalQps { get; init; } = 4;
     public string Output { get; init; } = "";
     public string Source { get; init; } = "en";
     public string Target { get; init; } = "zh";
@@ -59,10 +58,18 @@ public sealed class SettingsStore(string root)
     public Preferences Load()
     {
         if (!File.Exists(_file)) return new();
-        var p = JsonSerializer.Deserialize(File.ReadAllBytes(_file), AppJson.Default.Preferences)
+        using var document = JsonDocument.Parse(File.ReadAllBytes(_file));
+        var rootElement = document.RootElement;
+        var p = rootElement.Deserialize(AppJson.Default.Preferences)
             ?? throw new InvalidDataException("设置为空。");
+        // Preserve the old aggregate allowance without keeping a document limit.
+        if (!rootElement.TryGetProperty(nameof(Preferences.GlobalQps), out _) &&
+            rootElement.TryGetProperty("Parallelism", out var count) &&
+            rootElement.TryGetProperty("Qps", out var perFile) &&
+            count.GetInt32() is >= 1 and <= 4 && perFile.GetInt32() is >= 1 and <= 10)
+            p = p with { GlobalQps = count.GetInt32() * perFile.GetInt32() };
         if (p.Endpoint is null || p.Model is null || p.ProtectedKey is null || p.Output is null ||
-            p.Parallelism is < 1 or > 4 || p.Qps is < 1 or > 10)
+            p.GlobalQps is < 1 or > RequestBudget.MaxQps)
             throw new InvalidDataException("设置格式错误。");
         return p;
     }

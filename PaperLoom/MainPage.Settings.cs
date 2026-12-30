@@ -21,8 +21,7 @@ public sealed partial class MainPage
         EndpointBox.Text = _options.Endpoint;
         ModelBox.Text = _options.Model;
         KeyBox.Password = _options.ReadKey();
-        ParallelBox.SelectedIndex = _options.Parallelism - 1;
-        RateBox.SelectedIndex = _options.Qps - 1;
+        RateBox.Value = _options.GlobalQps;
         _loading = false;
         Heading.Text = "设置";
         Notice.IsOpen = false;
@@ -48,21 +47,20 @@ public sealed partial class MainPage
     {
         try
         {
+            double qps = RateBox.Value;
+            if (!double.IsFinite(qps) || qps != Math.Truncate(qps) || qps is < 1 or > RequestBudget.MaxQps)
+                throw new ArgumentException($"每秒最大请求数需为 1 至 {RequestBudget.MaxQps} 之间的整数。");
             bool clear = string.IsNullOrWhiteSpace(EndpointBox.Text) && string.IsNullOrWhiteSpace(ModelBox.Text) &&
                          KeyBox.Password.Length == 0;
             var candidate = clear ? new Preferences() :
                 _options.WithConnection(EndpointBox.Text, ModelBox.Text, KeyBox.Password);
-            var settings = WithOutputOptions(candidate) with
-            {
-                Parallelism = ParallelBox.SelectedIndex + 1,
-                Qps = RateBox.SelectedIndex + 1
-            };
+            var settings = WithOutputOptions(candidate) with { GlobalQps = (int)qps };
             _store.Save(settings);
-            if (_options.Parallelism != settings.Parallelism) _queue = new(settings.Parallelism);
+            _budget.Limit = settings.GlobalQps;
             _options = settings;
             if (_engine.Installed && _install is null && _options.IsConfigured()) ShowQueue();
             Refresh();
-            Notify("设置已保存，将用于新任务。", InfoBarSeverity.Success);
+            Notify("全局请求上限已生效。新的模型设置将用于后续添加的任务。", InfoBarSeverity.Success);
         }
         catch (ArgumentException ex) { Notify(ex.Message, InfoBarSeverity.Warning); }
         catch (Exception) { Notify("保存失败，请检查本地应用数据目录的写入权限。", InfoBarSeverity.Error); }
@@ -75,8 +73,9 @@ public sealed partial class MainPage
 
     private async Task TestConnectionAsync()
     {
-        using var cancel = new CancellationTokenSource();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         _probe = cancel;
+        UpdateMeter();
         TestButton.IsEnabled = false;
         TestButton.Content = "测试中…";
         try
@@ -99,19 +98,20 @@ public sealed partial class MainPage
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", value.ReadKey());
             request.Content = new ByteArrayContent(data.ToArray());
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using var response = await ProbeClient.SendAsync(request, cancel.Token);
+            using var response = await _budget.SendAsync(ProbeClient, request, cancel.Token);
             if (!response.IsSuccessStatusCode)
             {
                 Notify($"接口返回 HTTP {(int)response.StatusCode}，请检查地址、模型名称与密钥。", InfoBarSeverity.Warning);
                 return;
             }
+            await response.Content.LoadIntoBufferAsync(1024 * 1024, cancel.Token);
             using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancel.Token));
             var choices = json.RootElement.GetProperty("choices");
             if (choices.GetArrayLength() < 1 || !choices[0].TryGetProperty("message", out _)) throw new JsonException();
             Notify("模型已响应。点击「保存设置」后生效。", InfoBarSeverity.Success);
         }
         catch (ArgumentException ex) { Notify(ex.Message, InfoBarSeverity.Warning); }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (SettingsView.Visibility == Visibility.Collapsed) { }
         catch (OperationCanceledException) { Notify("模型响应超时。", InfoBarSeverity.Error); }
         catch (HttpRequestException) { Notify("无法连接到模型服务，请检查网络和地址。", InfoBarSeverity.Error); }
         catch (Exception) { Notify("服务未返回有效的 Chat Completions 响应。", InfoBarSeverity.Error); }
