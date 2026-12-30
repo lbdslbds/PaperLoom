@@ -19,7 +19,7 @@
 
     <Grid Padding="28,12,28,26" RowDefinitions="Auto,Auto,*" RowSpacing="11">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-            <Button x:Name="BackButton" Click="Back_Click" AutomationProperties.Name="返回翻译队列"
+            <Button x:Name="BackButton" Click="Back_Click" AutomationProperties.Name="返回翻译队列" AutomationProperties.AutomationId="BackButton"
                     Style="{ThemeResource SubtleButtonStyle}" Margin="0,0,12,0" Visibility="Collapsed">
                 <FontIcon Glyph="&#xE72B;" FontSize="18" />
             </Button>
@@ -183,11 +183,21 @@
         </Grid>
 
         <Grid Grid.Row="2" x:Name="SettingsView" Visibility="Collapsed" RowDefinitions="Auto,*" RowSpacing="12">
-        <SelectorBar x:Name="SettingTabs" SelectionChanged="Tabs_Changed">
-            <SelectorBarItem x:Name="GeneralTab" Text="翻译设置" AutomationProperties.AutomationId="GeneralTab" />
-            <SelectorBarItem x:Name="TermsTab" Text="术语提取" AutomationProperties.AutomationId="TermsTab" />
-            <SelectorBarItem x:Name="MemoryTab" Text="内存保护" AutomationProperties.AutomationId="MemoryTab" />
-        </SelectorBar>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,0,12,0">
+            <SelectorBar x:Name="SettingTabs" SelectionChanged="Tabs_Changed">
+                <SelectorBarItem x:Name="GeneralTab" Text="翻译设置" AutomationProperties.AutomationId="GeneralTab" />
+                <SelectorBarItem x:Name="TermsTab" Text="术语提取" AutomationProperties.AutomationId="TermsTab" />
+                <SelectorBarItem x:Name="MemoryTab" Text="内存保护" AutomationProperties.AutomationId="MemoryTab" />
+            </SelectorBar>
+            <TextBlock Grid.Column="1" Text="应用主题" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="2" x:Name="ThemeBox" MinWidth="132" VerticalAlignment="Center"
+                      SelectionChanged="Theme_Changed" AutomationProperties.AutomationId="AppTheme"
+                      AutomationProperties.Name="应用主题" ToolTipService.ToolTip="选择后立即预览，点击「保存设置」记住主题">
+                <ComboBoxItem Content="跟随系统" AutomationProperties.AutomationId="ThemeSystem" />
+                <ComboBoxItem Content="浅色" AutomationProperties.AutomationId="ThemeLight" />
+                <ComboBoxItem Content="深色" AutomationProperties.AutomationId="ThemeDark" />
+            </ComboBox>
+        </Grid>
         <ScrollViewer Grid.Row="1" x:Name="GeneralView" HorizontalContentAlignment="Stretch">
             <StackPanel Spacing="14" Padding="0,0,12,12">
                 <Border Style="{StaticResource PanelStyle}" Padding="22,16">

@@ -7,7 +7,7 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid x:Name="WindowRoot" RowDefinitions="Auto,Auto,*">
         <TitleBar x:Name="AppTitleBar" Title="PaperLoom">
             <TitleBar.IconSource>
                 <!-- Match the 16-DIP slot to the display scale with the original PNG frames. -->

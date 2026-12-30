@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        ApplyTheme(Workspace.SavedTheme);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
@@ -33,6 +34,19 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2,
             area.Y + (area.Height - height) / 2, width, height));
         AppWindow.Closing += OnClosing;
+    }
+
+    internal void ApplyTheme(string theme)
+    {
+        var (content, caption) = theme switch
+        {
+            "light" => (ElementTheme.Light, TitleBarTheme.Light),
+            "dark" => (ElementTheme.Dark, TitleBarTheme.Dark),
+            _ => (ElementTheme.Default, TitleBarTheme.UseDefaultAppMode)
+        };
+        WindowRoot.RequestedTheme = content;
+        if (AppWindowTitleBar.IsCustomizationSupported())
+            AppWindow.TitleBar.PreferredTheme = caption;
     }
 
     internal void ShowAlreadyRunning()
@@ -55,6 +69,7 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = Workspace.XamlRoot, Title = "仍有任务正在运行",
+                RequestedTheme = WindowRoot.RequestedTheme,
                 Content = "退出会取消等待中和进行中的翻译或下载。已经生成的文件会保留。",
                 PrimaryButtonText = "取消任务并退出", CloseButtonText = "继续运行",
                 DefaultButton = ContentDialogButton.Close

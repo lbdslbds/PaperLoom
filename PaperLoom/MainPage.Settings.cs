@@ -8,12 +8,21 @@ namespace PaperLoom;
 
 public sealed partial class MainPage
 {
+    private static readonly string[] Themes = ["system", "light", "dark"];
+    internal string SavedTheme => _options.Theme;
+
     private static readonly HttpClient ProbeClient = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1024 * 1024
     };
 
     private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(_npuInstalling);
+
+    private void Theme_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loading && ThemeBox.SelectedIndex >= 0)
+            App.Window.ApplyTheme(Themes[ThemeBox.SelectedIndex]);
+    }
 
     private void Tabs_Changed(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -32,6 +41,7 @@ public sealed partial class MainPage
     private void OpenSettings(bool terms = false)
     {
         _loading = true;
+        ThemeBox.SelectedIndex = Array.IndexOf(Themes, SavedTheme);
         EndpointBox.Text = _options.Endpoint;
         ModelBox.Text = _options.Model;
         KeyBox.Password = _options.ReadKey();
@@ -55,6 +65,7 @@ public sealed partial class MainPage
     private void ShowQueue()
     {
         _probe?.Cancel();
+        App.Window.ApplyTheme(SavedTheme);
         KeyBox.Password = "";
         Notice.IsOpen = false;
         Heading.Text = "论文翻译";
@@ -79,6 +90,7 @@ public sealed partial class MainPage
                 throw new ArgumentException("请先下载并验证 MiniCPM5-2B。");
             var settings = WithOutputOptions(candidate) with
             {
+                Theme = Themes[ThemeBox.SelectedIndex],
                 GlobalQps = (int)qps, Memory = memory, LocalTerms = LocalTerms.IsOn,
                 ShareGlossary = ShareTerms.IsChecked == true, ExportGlossary = ExportTerms.IsChecked == true
             };

@@ -97,6 +97,7 @@ public sealed partial class MainPage
             var dialog = new ContentDialog
             {
                 Title = $"共享术语表   ·   {from.Label} → {to.Label}",
+                RequestedTheme = ActualTheme,
                 PrimaryButtonText = "保存术语表", CloseButtonText = "取消", XamlRoot = XamlRoot,
                 Content = new StackPanel { Spacing = 8, Children = { input, feedback } }
             };

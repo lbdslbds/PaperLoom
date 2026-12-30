@@ -15,6 +15,7 @@ public sealed record Preferences
     public bool LocalTerms { get; init; }
     public bool ShareGlossary { get; init; }
     public bool ExportGlossary { get; init; }
+    public string Theme { get; init; } = "system";
     public string Output { get; init; } = "";
     public string Source { get; init; } = "en";
     public string Target { get; init; } = "zh";
@@ -77,6 +78,8 @@ public sealed class SettingsStore(string root)
             throw new InvalidDataException("设置格式错误。");
         if (p.Memory is null or { SystemMiB: <= 0 } or { PaperMiB: <= 0 } or { ModelMiB: <= 0 })
             p = p with { Memory = MemorySettings.Automatic };
+        if (p.Theme is not ("system" or "light" or "dark"))
+            p = p with { Theme = "system" };
         return p;
     }
 

@@ -7,7 +7,10 @@
 
 **[下载 Windows x64 便携版](https://github.com/lbdslbds/PaperLoom/releases/latest/download/PaperLoom-win-x64.zip)** · [版本说明与 SHA-256](https://github.com/lbdslbds/PaperLoom/releases/latest)
 
-![PaperLoom 论文翻译主窗口，左侧为文档队列，右侧可选择语言、输出格式和保存目录](docs/home.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
+  <img src="docs/home.png" alt="PaperLoom 论文翻译主窗口，左侧为文档队列，右侧可选择语言、输出格式和保存目录">
+</picture>
 
 ## 首次使用
 
@@ -17,12 +20,20 @@
 4. 设置 **全局每秒最大请求数 (QPS)**，可用 **测试连接** 发送一条简短请求，服务商可能计费。点击 **保存设置**。
 5. 拖入 PDF 或点击 **添加 PDF**，选择翻译语言、输出内容和保存位置，点击 **开始翻译**。完成后可逐篇打开结果目录。
 
+## 应用主题
+
+在 **设置** 右上方的 **应用主题** 中选择 **跟随系统**、**浅色** 或 **深色**。选择后立即预览，点击 **保存设置** 即可记住选择。直接返回翻译队列会恢复上次保存的主题。首次使用和从旧版升级时默认跟随 Windows 的应用模式。
+
 <details>
-<summary>查看翻译设置和本地术语提取截图</summary>
+<summary>查看深色模式下的翻译队列、翻译设置、术语提取和内存保护</summary>
+
+![PaperLoom 深色模式下的翻译队列](docs/home-dark.png)
 
 ![PaperLoom 设置窗口](docs/settings.png)
 
 ![PaperLoom 本地术语提取与共享术语表设置](docs/terms.png)
+
+![PaperLoom 内存保护设置与启动所需余量](docs/memory.png)
 
 </details>
 

@@ -29,6 +29,7 @@ string root = Directory.CreateTempSubdirectory("pltest-").FullName;
 try
 {
     var settings = new SettingsStore(root);
+    Check(settings.Load().Theme == "system", "New installations follow the Windows app theme");
     const string secret = "test-only-dummy-token";
     var config = new Preferences().WithConnection("https://example.org/v1/", "fake-model", secret);
     settings.Save(config);
@@ -46,6 +47,19 @@ try
     var legacy = Path.Combine(root, "settings.json");
     File.WriteAllText(legacy, """{"Qps":3,"Parallelism":4}""");
     Check(settings.Load().GlobalQps == 12, "Upgrade v0.1 per-paper settings to the aggregate limit");
+    File.WriteAllText(legacy, """{"Memory":{"SystemMiB":1024,"ModelMiB":3072},"GlobalQps":9}""");
+    var upgraded = settings.Load();
+    Check(upgraded.Theme == "system" && upgraded.Memory == new MemorySettings(1024, null, 3072),
+        "Upgrading v0.4 settings preserves independent memory reserves and follows Windows");
+    var themed = config with { Memory = upgraded.Memory, GlobalQps = 9, ShareGlossary = true };
+    foreach (var theme in new[] { "dark", "light", "system" })
+    {
+        var changed = themed with { Theme = theme };
+        settings.Save(changed);
+        Check(settings.Load() == changed, $"Theme {theme} round-trips without changing other settings");
+    }
+    settings.Save(themed with { Theme = "unknown" });
+    Check(settings.Load() == themed, "An unknown theme falls back to Windows without resetting settings");
     settings.Save(config with { GlobalQps = 25 });
     Check(settings.Load().GlobalQps == 25 && !File.ReadAllText(legacy).Contains("Parallelism"),
         "Global QPS persists without a document limit");
